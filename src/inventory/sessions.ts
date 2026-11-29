@@ -329,6 +329,7 @@ function toAgent(
     version: parent.version,
     homeDir: parent.homeDir,
     sessionDir: path.dirname(raw.path),
+    transcriptPath: raw.path,
     capabilities: parent.capabilities.includes('sessions')
       ? parent.capabilities
       : [...parent.capabilities, 'sessions'],

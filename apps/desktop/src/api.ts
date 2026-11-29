@@ -39,6 +39,7 @@ export interface Agent {
   title?: string;
   project?: string;
   mtime?: number;
+  transcriptPath?: string;
   a2aOpen?: boolean;
   mcpSupported?: boolean;
   mcpWired?: boolean;
@@ -284,6 +285,19 @@ export const api = {
   agentCard: (agentId: string) =>
     request<Record<string, unknown>>(
       `/api/agents/${encodeURIComponent(agentId)}/card`
+    ),
+  transcript: (agentId: string, limit = 80) =>
+    request<{
+      agentId: string;
+      path?: string;
+      turns: Array<{
+        role: string;
+        text: string;
+        at?: number;
+      }>;
+      truncated: boolean;
+    }>(
+      `/api/agents/${encodeURIComponent(agentId)}/transcript?limit=${limit}`
     ),
   netFetch: (body: {
     url: string;

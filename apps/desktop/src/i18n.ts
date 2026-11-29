@@ -182,6 +182,10 @@ const zh = {
   'insp.recentBus': '最近总线',
   'insp.collapse': '向右收起',
   'insp.expand': '展开详情',
+  'insp.transcript': '对话记录',
+  'insp.transcriptEmpty': '暂无本地会话文件',
+  'insp.transcriptTruncated': '仅显示最近部分',
+  'insp.busForNode': '相关总线',
 
   'fabric.exportCanvas': '导出 Canvas',
   'fabric.consult': '会诊',
@@ -370,6 +374,10 @@ const en: Record<DictKey, string> = {
   'insp.recentBus': 'Recent bus',
   'insp.collapse': 'Collapse panel',
   'insp.expand': 'Expand detail',
+  'insp.transcript': 'Transcript',
+  'insp.transcriptEmpty': 'No local session file',
+  'insp.transcriptTruncated': 'Showing recent turns only',
+  'insp.busForNode': 'Related bus',
 
   'fabric.exportCanvas': 'Export Canvas',
   'fabric.consult': 'Consult',

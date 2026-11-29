@@ -45,6 +45,8 @@ export interface DiscoveredAgent {
   project?: string;
   /** Session file mtime */
   mtime?: number;
+  /** Absolute path to the session transcript (.jsonl) when kind=session */
+  transcriptPath?: string;
 }
 
 export interface InventorySnapshot {

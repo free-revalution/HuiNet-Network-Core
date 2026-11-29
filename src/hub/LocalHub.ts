@@ -15,7 +15,11 @@ import {
   type HubConfig,
   type HuiNetPaths,
 } from '../paths';
-import { createAgentScanner, type AgentScanner } from '../inventory';
+import {
+  createAgentScanner,
+  readTranscript,
+  type AgentScanner,
+} from '../inventory';
 import { createContextStore, importSessions, type ContextStore } from '../context';
 import {
   agentIdToMcpTarget,
@@ -60,6 +64,7 @@ export interface EnrichedAgent {
   title?: string;
   project?: string;
   mtime?: number;
+  transcriptPath?: string;
   /** Open to same-machine A2A fabric */
   a2aOpen: boolean;
   /** Can install HuiNet MCP */
@@ -432,6 +437,25 @@ export class LocalHub extends EventEmitter {
           return;
         }
         this.json(res, 200, buildAgentCard(agent, this.hubUrls()));
+        return;
+      }
+
+      const agentTranscript = p.match(/^\/api\/agents\/([^/]+)\/transcript$/);
+      if (agentTranscript && req.method === 'GET') {
+        const id = decodeURIComponent(agentTranscript[1]);
+        const agent = this.directory.listAll().find((a) => a.id === id);
+        if (!agent) {
+          this.json(res, 404, { error: 'not found' });
+          return;
+        }
+        const limit = Number(url.searchParams.get('limit') || 80);
+        this.json(
+          res,
+          200,
+          readTranscript(agent, {
+            limit: Number.isFinite(limit) ? limit : 80,
+          })
+        );
         return;
       }
 

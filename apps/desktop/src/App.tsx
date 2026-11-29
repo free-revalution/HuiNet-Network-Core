@@ -129,6 +129,13 @@ export default function App() {
       return true;
     }
   });
+  const [transcript, setTranscript] = useState<{
+    agentId: string;
+    path?: string;
+    turns: Array<{ role: string; text: string; at?: number }>;
+    truncated: boolean;
+  } | null>(null);
+  const [transcriptLoading, setTranscriptLoading] = useState(false);
 
   const toggleInspector = () => {
     setInspectorOpen((prev) => {
@@ -274,6 +281,47 @@ export default function App() {
     () => agents.find((a) => a.id === selectedId) || null,
     [agents, selectedId]
   );
+
+  useEffect(() => {
+    if (!selectedId || !inspectorOpen) {
+      setTranscript(null);
+      setTranscriptLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setTranscriptLoading(true);
+    void api
+      .transcript(selectedId, 100)
+      .then((snap) => {
+        if (!cancelled) setTranscript(snap);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTranscript({
+            agentId: selectedId,
+            turns: [],
+            truncated: false,
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setTranscriptLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, inspectorOpen, selected?.mtime, selected?.transcriptPath]);
+
+  const relatedBus = useMemo(() => {
+    if (!selected) return [];
+    const ids = new Set(
+      [selected.id, selected.parentId].filter(Boolean) as string[]
+    );
+    return messages
+      .filter((m) => ids.has(m.from) || ids.has(m.to))
+      .slice(0, 8);
+  }, [messages, selected]);
+
   /** Prefer conversation nodes on the fabric; keep runtime only if it has no sessions. */
   const fabricAgents = useMemo(() => {
     const parentsWithSessions = new Set(
@@ -661,13 +709,6 @@ export default function App() {
         }}
       >
         {selectedId === a.id && <span className="sb-active-dot" />}
-        <span className="sb-row-icon" aria-hidden>
-          {a.presence === 'running' || a.wsConnected
-            ? '◉'
-            : a.a2aOpen
-              ? '○'
-              : '·'}
-        </span>
         <span className="sb-row-main">
           <span className="sb-row-title">
             {a.kind === 'session'
@@ -825,7 +866,6 @@ export default function App() {
                       onClick={() => setLayer(item.id)}
                     >
                       {layer === item.id && <span className="sb-active-dot" />}
-                      <span className="sb-row-icon">▸</span>
                       <span className="sb-row-main">
                         <span className="sb-row-title">{item.label}</span>
                       </span>
@@ -1850,6 +1890,44 @@ export default function App() {
                             </button>
                           )}
                         </div>
+                        <div className="inspector-transcript">
+                          <div className="insp-kicker">
+                            {t('insp.transcript')}
+                            {transcript?.truncated ? (
+                              <span className="insp-note">
+                                {t('insp.transcriptTruncated')}
+                              </span>
+                            ) : null}
+                          </div>
+                          {transcriptLoading ? (
+                            <p className="muted insp-empty-sm">…</p>
+                          ) : !transcript?.turns.length ? (
+                            <p className="muted insp-empty-sm">
+                              {t('insp.transcriptEmpty')}
+                            </p>
+                          ) : (
+                            <div className="transcript-list">
+                              {transcript.turns.map((turn, i) => (
+                                <div
+                                  key={`${turn.role}-${i}-${turn.at || 0}`}
+                                  className={`transcript-turn role-${turn.role}`}
+                                >
+                                  <div className="transcript-role">
+                                    {turn.role}
+                                    {turn.at ? (
+                                      <span className="mono muted">
+                                        {new Date(turn.at).toLocaleString()}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="transcript-text">
+                                    {turn.text}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </>
                     ) : (
                       <p className="muted insp-empty">
@@ -1857,23 +1935,29 @@ export default function App() {
                       </p>
                     )}
                     <div className="inspector-traffic">
-                      <div className="insp-kicker">{t('insp.recentBus')}</div>
-                      {messages.slice(0, 8).map((m) => (
-                        <div key={m.id} className="insp-msg">
-                          <span className="mono muted">
-                            {m.from}→{m.to}
-                          </span>
-                          <span>
-                            {typeof m.payload === 'object' &&
-                            m.payload &&
-                            'text' in (m.payload as object)
-                              ? String(
-                                  (m.payload as { text: string }).text
-                                ).slice(0, 80)
-                              : JSON.stringify(m.payload).slice(0, 80)}
-                          </span>
-                        </div>
-                      ))}
+                      <div className="insp-kicker">
+                        {selected
+                          ? t('insp.busForNode')
+                          : t('insp.recentBus')}
+                      </div>
+                      {(selected ? relatedBus : messages.slice(0, 8)).map(
+                        (m) => (
+                          <div key={m.id} className="insp-msg">
+                            <span className="mono muted">
+                              {m.from}→{m.to}
+                            </span>
+                            <span>
+                              {typeof m.payload === 'object' &&
+                              m.payload &&
+                              'text' in (m.payload as object)
+                                ? String(
+                                    (m.payload as { text: string }).text
+                                  ).slice(0, 80)
+                                : JSON.stringify(m.payload).slice(0, 80)}
+                            </span>
+                          </div>
+                        )
+                      )}
                     </div>
                   </>
                 ) : (

@@ -37,24 +37,24 @@ const VH = 720;
 const POS_KEY = 'huinet.fabric.positions.v2';
 const SKIP = new Set(['ui', 'hub', 'hub-net', 'mcp-client', 'cli', 'anonymous', '*']);
 
-function shortName(agent: Agent): string {
-  if (agent.kind === 'session' && agent.title) {
-    const t = agent.title.length > 22 ? `${agent.title.slice(0, 21)}…` : agent.title;
-    const host =
-      agent.parentId === 'claude-code'
-        ? 'Claude'
-        : agent.parentId === 'cursor'
-          ? 'Cursor'
-          : agent.parentId === 'codex'
-            ? 'Codex'
-            : agent.parentId || 'Chat';
-    return `${host} · ${t}`;
-  }
+function hostLabel(agent: Agent): string {
+  if (agent.parentId === 'claude-code') return 'Claude';
+  if (agent.parentId === 'cursor') return 'Cursor';
+  if (agent.parentId === 'codex') return 'Codex';
+  if (agent.parentId) return agent.parentId;
   return agent.name
     .replace(/\s+(CLI|Code|Desktop)$/i, '')
     .replace(/^OpenAI\s+/i, '')
     .replace(/^GitHub\s+/i, '')
     .trim();
+}
+
+function titleLabel(agent: Agent): string {
+  if (agent.kind === 'session') {
+    const t = (agent.title || agent.name || 'Chat').trim();
+    return t.length > 42 ? `${t.slice(0, 41)}…` : t;
+  }
+  return hostLabel(agent);
 }
 
 function defaultPositions(agents: Agent[]): Record<string, Pos> {
@@ -438,6 +438,7 @@ export function NetworkCanvas({
                     type="button"
                     className={[
                       'node-chip',
+                      agent.kind === 'session' ? 'session' : '',
                       open ? 'open' : '',
                       selected ? 'selected' : '',
                       live ? 'live' : '',
@@ -449,6 +450,11 @@ export function NetworkCanvas({
                       left: `${(pos.x / VW) * 100}%`,
                       top: `${(pos.y / VH) * 100}%`,
                     }}
+                    title={
+                      agent.kind === 'session'
+                        ? `${hostLabel(agent)} · ${agent.title || ''}`
+                        : agent.name
+                    }
                     onPointerDown={(e) => onNodePointerDown(e, agent)}
                     onDoubleClick={(e) => {
                       e.stopPropagation();
@@ -459,7 +465,7 @@ export function NetworkCanvas({
                       <svg
                         className="story-ring"
                         aria-hidden
-                        viewBox="0 0 120 40"
+                        viewBox="0 0 160 56"
                         preserveAspectRatio="none"
                       >
                         <defs>
@@ -480,10 +486,10 @@ export function NetworkCanvas({
                           className="story-stroke fast"
                           x="2"
                           y="2"
-                          width="116"
-                          height="36"
-                          rx="18"
-                          ry="18"
+                          width="156"
+                          height="52"
+                          rx="16"
+                          ry="16"
                           pathLength={100}
                           fill="none"
                           stroke={`url(#story-grad-${agent.id})`}
@@ -496,12 +502,28 @@ export function NetworkCanvas({
                     <span
                       className={`node-pulse ${live ? 'on' : open ? 'open' : ''}`}
                     />
-                    <span className="node-name">{shortName(agent)}</span>
-                    {tokens > 0 && (
-                      <span className="node-tok">{tokens.toLocaleString()}t</span>
-                    )}
-                    {agent.mcpWired && <span className="node-tag">mcp</span>}
-                    {live && <span className="node-tag live">live</span>}
+                    <span className="node-copy">
+                      {agent.kind === 'session' ? (
+                        <>
+                          <span className="node-host">
+                            {hostLabel(agent)}
+                            {agent.project ? ` · ${agent.project}` : ''}
+                          </span>
+                          <span className="node-name">{titleLabel(agent)}</span>
+                        </>
+                      ) : (
+                        <span className="node-name">{titleLabel(agent)}</span>
+                      )}
+                    </span>
+                    <span className="node-meta">
+                      {tokens > 0 && (
+                        <span className="node-tok">
+                          {tokens.toLocaleString()}t
+                        </span>
+                      )}
+                      {agent.mcpWired && <span className="node-tag">mcp</span>}
+                      {live && <span className="node-tag live">live</span>}
+                    </span>
                   </button>
                 );
               })}
