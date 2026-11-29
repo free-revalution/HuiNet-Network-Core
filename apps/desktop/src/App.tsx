@@ -22,6 +22,8 @@ import {
 
 type Layer =
   | 'fabric'
+  | 'intent'
+  | 'plane'
   | 'memory'
   | 'work'
   | 'traffic'
@@ -31,6 +33,8 @@ type Layer =
 
 const NAV_IDS: Layer[] = [
   'fabric',
+  'intent',
+  'plane',
   'memory',
   'work',
   'traffic',
@@ -122,6 +126,36 @@ export default function App() {
   >([]);
   const [consultMode, setConsultMode] = useState(false);
   const [consultPeers, setConsultPeers] = useState<string[]>([]);
+  const [intents, setIntents] = useState<
+    Array<{
+      id: string;
+      goal: string;
+      capabilities: string[];
+      status: string;
+      project?: string;
+      createdAt: number;
+    }>
+  >([]);
+  const [intentGoal, setIntentGoal] = useState('');
+  const [intentCaps, setIntentCaps] = useState('');
+  const [resolveHits, setResolveHits] = useState<
+    Array<{ agentId: string; name: string; score: number; reasons: string[] }>
+  >([]);
+  const [activeIntentId, setActiveIntentId] = useState<string | null>(null);
+  const [planeEntries, setPlaneEntries] = useState<
+    Array<{
+      id: string;
+      kind: string;
+      text: string;
+      agentId?: string;
+      intentId?: string;
+      createdAt: number;
+    }>
+  >([]);
+  const [planeKind, setPlaneKind] = useState<
+    'claim' | 'evidence' | 'decision' | 'critique'
+  >('claim');
+  const [planeText, setPlaneText] = useState('');
   const [inspectorOpen, setInspectorOpen] = useState(() => {
     try {
       return localStorage.getItem('huinet.inspector.open') !== '0';
@@ -222,6 +256,18 @@ export default function App() {
 
   useEffect(() => {
     if (offline) return;
+    if (layer === 'intent') {
+      void api
+        .intents()
+        .then((r) => setIntents(r.intents))
+        .catch((e) => setError((e as Error).message));
+    }
+    if (layer === 'plane') {
+      void api
+        .plane({ project: projectFilter || undefined })
+        .then((r) => setPlaneEntries(r.entries))
+        .catch((e) => setError((e as Error).message));
+    }
     if (layer === 'memory') {
       void Promise.all([
         api.memories(query || undefined, projectFilter || undefined),
@@ -1186,6 +1232,254 @@ export default function App() {
                           ? t('fabric.consultSend')
                           : t('common.send')}
                       </button>
+                    </div>
+                  </div>
+                )}
+
+                {layer === 'intent' && (
+                  <div className="panel">
+                    <p className="muted insp-empty-sm">{t('intent.hint')}</p>
+                    <div className="compose">
+                      <input
+                        className="field grow"
+                        placeholder={t('intent.goal')}
+                        value={intentGoal}
+                        onChange={(e) => setIntentGoal(e.target.value)}
+                      />
+                      <input
+                        className="field grow"
+                        placeholder={t('intent.caps')}
+                        value={intentCaps}
+                        onChange={(e) => setIntentCaps(e.target.value)}
+                      />
+                      <div className="row wrap">
+                        <button
+                          className="btn"
+                          disabled={busy || !intentGoal.trim()}
+                          onClick={() => {
+                            void (async () => {
+                              setBusy(true);
+                              try {
+                                const caps = intentCaps
+                                  .split(',')
+                                  .map((s) => s.trim())
+                                  .filter(Boolean);
+                                const doc = await api.publishIntent({
+                                  goal: intentGoal.trim(),
+                                  capabilities: caps,
+                                  project: projectFilter || undefined,
+                                  from: 'ui',
+                                });
+                                setActiveIntentId(doc.id);
+                                setIntentGoal('');
+                                showToast(t('toast.intentPublished'));
+                                const r = await api.intents();
+                                setIntents(r.intents);
+                                if (caps.length) {
+                                  const hit = await api.resolve({
+                                    capabilities: caps.join(','),
+                                    project: projectFilter || undefined,
+                                  });
+                                  setResolveHits(hit.hits);
+                                }
+                              } catch (e) {
+                                setError((e as Error).message);
+                              } finally {
+                                setBusy(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {t('intent.publish')}
+                        </button>
+                        <button
+                          className="btn ghost"
+                          disabled={busy || !intentCaps.trim()}
+                          onClick={() => {
+                            void (async () => {
+                              try {
+                                const hit = await api.resolve({
+                                  capabilities: intentCaps,
+                                  project: projectFilter || undefined,
+                                });
+                                setResolveHits(hit.hits);
+                              } catch (e) {
+                                setError((e as Error).message);
+                              }
+                            })();
+                          }}
+                        >
+                          {t('intent.resolve')}
+                        </button>
+                        <button
+                          className="btn ghost"
+                          disabled={
+                            busy ||
+                            !activeIntentId ||
+                            resolveHits.length === 0
+                          }
+                          onClick={() => {
+                            void (async () => {
+                              if (!activeIntentId) return;
+                              setBusy(true);
+                              try {
+                                const intent = intents.find(
+                                  (i) => i.id === activeIntentId
+                                );
+                                const res = await api.deliver({
+                                  to: resolveHits.map((h) => h.agentId),
+                                  text:
+                                    intent?.goal ||
+                                    intentGoal ||
+                                    'Intent deliver',
+                                  intentId: activeIntentId,
+                                  from: 'ui',
+                                });
+                                showToast(
+                                  t('toast.intentDelivered', {
+                                    n: res.delivered,
+                                  })
+                                );
+                              } catch (e) {
+                                setError((e as Error).message);
+                              } finally {
+                                setBusy(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {t('intent.deliver')}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="list">
+                      {intents.length === 0 && (
+                        <p className="muted">{t('intent.empty')}</p>
+                      )}
+                      {intents.map((doc) => (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          className={`list-row ${activeIntentId === doc.id ? 'active' : ''}`}
+                          onClick={() => {
+                            setActiveIntentId(doc.id);
+                            setIntentCaps(doc.capabilities.join(', '));
+                            void api
+                              .resolve({
+                                capabilities: doc.capabilities.join(','),
+                                project: doc.project,
+                              })
+                              .then((r) => setResolveHits(r.hits))
+                              .catch(() => null);
+                          }}
+                        >
+                          <div className="list-main">
+                            <strong>{doc.goal}</strong>
+                            <span className="mono muted">
+                              {doc.status}
+                              {doc.capabilities.length
+                                ? ` · ${doc.capabilities.join(', ')}`
+                                : ''}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                    {resolveHits.length > 0 && (
+                      <div className="list">
+                        <div className="insp-kicker">{t('intent.resolve')}</div>
+                        {resolveHits.slice(0, 12).map((h) => (
+                          <div key={h.agentId} className="list-row">
+                            <div className="list-main">
+                              <strong>{h.name}</strong>
+                              <span className="mono muted">
+                                score {h.score} · {h.reasons.join(', ')}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {layer === 'plane' && (
+                  <div className="panel">
+                    <p className="muted insp-empty-sm">{t('plane.hint')}</p>
+                    <div className="compose">
+                      <div className="row">
+                        <select
+                          className="field"
+                          value={planeKind}
+                          onChange={(e) =>
+                            setPlaneKind(
+                              e.target.value as
+                                | 'claim'
+                                | 'evidence'
+                                | 'decision'
+                                | 'critique'
+                            )
+                          }
+                        >
+                          <option value="claim">claim</option>
+                          <option value="evidence">evidence</option>
+                          <option value="decision">decision</option>
+                          <option value="critique">critique</option>
+                        </select>
+                        <input
+                          className="field grow"
+                          placeholder={t('plane.title')}
+                          value={planeText}
+                          onChange={(e) => setPlaneText(e.target.value)}
+                        />
+                        <button
+                          className="btn"
+                          disabled={busy || !planeText.trim()}
+                          onClick={() => {
+                            void (async () => {
+                              setBusy(true);
+                              try {
+                                await api.planePost({
+                                  kind: planeKind,
+                                  text: planeText.trim(),
+                                  intentId: activeIntentId || undefined,
+                                  agentId: selectedId || undefined,
+                                  project: projectFilter || undefined,
+                                });
+                                setPlaneText('');
+                                showToast(t('toast.planePosted'));
+                                const r = await api.plane({
+                                  project: projectFilter || undefined,
+                                });
+                                setPlaneEntries(r.entries);
+                              } catch (e) {
+                                setError((e as Error).message);
+                              } finally {
+                                setBusy(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {t('plane.post')}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="list">
+                      {planeEntries.length === 0 && (
+                        <p className="muted">{t('plane.empty')}</p>
+                      )}
+                      {planeEntries.map((e) => (
+                        <div key={e.id} className="list-row">
+                          <div className="list-main">
+                            <strong className="mono">{e.kind}</strong>
+                            <span>{e.text}</span>
+                            <span className="mono muted">
+                              {e.agentId || '—'}
+                              {e.intentId ? ` · ${e.intentId}` : ''}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}

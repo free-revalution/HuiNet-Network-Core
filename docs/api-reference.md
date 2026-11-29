@@ -68,6 +68,19 @@ Recent bus messages.
 { "from": "ui", "to": "codex", "type": "chat", "payload": { "text": "hi" } }
 ```
 
+### Network plane (Agent Network waist)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/.well-known/huinet/agents` | Local discovery directory |
+| GET/POST | `/api/intent` | List / publish IntentDocs |
+| POST | `/api/intent/:id/status` | Update intent status |
+| GET | `/api/resolve?capability=` | Capability → candidate agents |
+| POST | `/api/deliver` | Deliver text to peers (+ mailbox) |
+| GET/POST | `/api/plane` | Shared Plane list / post |
+
+See also [network-vs-team.md](./network-vs-team.md).
+
 ### GET /api/mcp/config
 
 MCP server snippet for client configs.

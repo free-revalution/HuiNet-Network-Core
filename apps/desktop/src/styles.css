@@ -1077,6 +1077,40 @@ textarea.field {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: 12px;
+}
+
+.list-row {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  text-align: left;
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  width: 100%;
+}
+
+.list-row.active,
+button.list-row.active {
+  border-color: rgba(76, 139, 245, 0.45);
+  background: var(--bg-active);
+}
+
+.list-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.list-main strong {
+  font-size: 13px;
+}
+
+div.list-row {
+  cursor: default;
 }
 
 .traffic {

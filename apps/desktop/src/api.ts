@@ -299,6 +299,111 @@ export const api = {
     }>(
       `/api/agents/${encodeURIComponent(agentId)}/transcript?limit=${limit}`
     ),
+  intents: (status?: string) =>
+    request<{
+      intents: Array<{
+        id: string;
+        goal: string;
+        constraints: string[];
+        successCriteria: string[];
+        capabilities: string[];
+        project?: string;
+        from?: string;
+        status: string;
+        createdAt: number;
+        updatedAt: number;
+      }>;
+    }>(
+      status
+        ? `/api/intent?status=${encodeURIComponent(status)}`
+        : '/api/intent'
+    ),
+  publishIntent: (body: {
+    goal: string;
+    constraints?: string[];
+    successCriteria?: string[];
+    capabilities?: string[];
+    project?: string;
+    from?: string;
+  }) =>
+    request<{
+      id: string;
+      goal: string;
+      status: string;
+      capabilities: string[];
+      createdAt: number;
+    }>('/api/intent', { method: 'POST', json: body }),
+  resolve: (query: {
+    capability?: string;
+    capabilities?: string;
+    project?: string;
+    openOnly?: boolean;
+  }) => {
+    const q = new URLSearchParams();
+    if (query.capability) q.set('capability', query.capability);
+    if (query.capabilities) q.set('capabilities', query.capabilities);
+    if (query.project) q.set('project', query.project);
+    if (query.openOnly === false) q.set('open', '0');
+    const qs = q.toString();
+    return request<{
+      hits: Array<{
+        agentId: string;
+        name: string;
+        score: number;
+        reasons: string[];
+      }>;
+    }>(`/api/resolve${qs ? `?${qs}` : ''}`);
+  },
+  deliver: (body: {
+    to: string | string[];
+    text: string;
+    intentId?: string;
+    from?: string;
+  }) =>
+    request<{ ok: boolean; delivered: number; peers: string[] }>(
+      '/api/deliver',
+      { method: 'POST', json: body }
+    ),
+  plane: (query?: { kind?: string; intentId?: string; project?: string }) => {
+    const q = new URLSearchParams();
+    if (query?.kind) q.set('kind', query.kind);
+    if (query?.intentId) q.set('intentId', query.intentId);
+    if (query?.project) q.set('project', query.project);
+    const qs = q.toString();
+    return request<{
+      entries: Array<{
+        id: string;
+        kind: string;
+        text: string;
+        intentId?: string;
+        agentId?: string;
+        project?: string;
+        createdAt: number;
+      }>;
+    }>(`/api/plane${qs ? `?${qs}` : ''}`);
+  },
+  planePost: (body: {
+    kind: 'claim' | 'evidence' | 'decision' | 'critique';
+    text: string;
+    intentId?: string;
+    agentId?: string;
+    project?: string;
+  }) =>
+    request<{
+      id: string;
+      kind: string;
+      text: string;
+      createdAt: number;
+    }>('/api/plane', { method: 'POST', json: body }),
+  networkDirectory: () =>
+    request<{
+      items: Array<{
+        agentId: string;
+        name: string;
+        a2aOpen?: boolean;
+        project?: string;
+      }>;
+    }>('/api/network/directory'),
   netFetch: (body: {
     url: string;
     method?: string;

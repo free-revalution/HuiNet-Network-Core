@@ -3,7 +3,8 @@
  * HuiNet MCP Server — exposes local hub tools to any MCP-capable agent
  *
  * Tools: list_agents, send_message, get_agent_info, inbox_*, task_*,
- *        fabric_brief, agent_card, context_*, scan_agents
+ *        fabric_brief, agent_card, context_*, scan_agents,
+ *        publish_intent, resolve_capability, deliver_intent, plane_*
  */
 
 import * as http from 'http';
@@ -65,7 +66,7 @@ const TOOLS = [
   {
     name: 'list_agents',
     description:
-      'List AI agents open on the HuiNet local fabric (A2A peers on this machine)',
+      'List AI agents open on the HuiNet local Agent Network (peers on this machine)',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -281,7 +282,7 @@ const TOOLS = [
   {
     name: 'consult_agents',
     description:
-      'Fan-out one consult prompt to multiple open fabric peers (parallel symposium)',
+      'Optional overlay: fan-out one prompt to multiple network peers (not a team runtime)',
     inputSchema: {
       type: 'object',
       properties: {
@@ -300,7 +301,7 @@ const TOOLS = [
   {
     name: 'fabric_canvas',
     description:
-      'Export the local fabric topology as JSON Canvas (Obsidian-compatible)',
+      'Export local network topology as JSON Canvas (Obsidian-compatible)',
     inputSchema: {
       type: 'object',
       properties: {
@@ -309,6 +310,91 @@ const TOOLS = [
           description: 'Only include A2A-open nodes',
         },
       },
+    },
+  },
+  {
+    name: 'publish_intent',
+    description:
+      'Publish an IntentDoc on the local network (goal, constraints, success criteria, required capabilities)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string' },
+        constraints: { type: 'array', items: { type: 'string' } },
+        successCriteria: { type: 'array', items: { type: 'string' } },
+        capabilities: { type: 'array', items: { type: 'string' } },
+        project: { type: 'string' },
+        from: { type: 'string' },
+      },
+      required: ['goal'],
+    },
+  },
+  {
+    name: 'resolve_capability',
+    description:
+      'Resolve capability tags to candidate local agents (discovery / intent-to-locator)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        capability: { type: 'string' },
+        capabilities: { type: 'array', items: { type: 'string' } },
+        project: { type: 'string' },
+        openOnly: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'deliver_intent',
+    description:
+      'Deliver a message (optionally tied to an IntentDoc) to one or more agents via network + mailbox',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: {
+          oneOf: [
+            { type: 'string' },
+            { type: 'array', items: { type: 'string' } },
+          ],
+        },
+        text: { type: 'string' },
+        intentId: { type: 'string' },
+        from: { type: 'string' },
+      },
+      required: ['to', 'text'],
+    },
+  },
+  {
+    name: 'plane_list',
+    description:
+      'List Shared Plane entries (claims, evidence, decisions, critiques)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: {
+          type: 'string',
+          enum: ['claim', 'evidence', 'decision', 'critique'],
+        },
+        intentId: { type: 'string' },
+        project: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'plane_post',
+    description: 'Post a claim, evidence, decision, or critique to the Shared Plane',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: {
+          type: 'string',
+          enum: ['claim', 'evidence', 'decision', 'critique'],
+        },
+        text: { type: 'string' },
+        intentId: { type: 'string' },
+        agentId: { type: 'string' },
+        project: { type: 'string' },
+      },
+      required: ['kind', 'text'],
     },
   },
   {
@@ -466,6 +552,58 @@ async function callTool(
       const q = args.openOnly ? '?open=1' : '';
       return hubFetch(`/api/fabric/canvas${q}`);
     }
+    case 'publish_intent':
+      return hubFetch('/api/intent', {
+        method: 'POST',
+        body: {
+          goal: args.goal,
+          constraints: args.constraints,
+          successCriteria: args.successCriteria,
+          capabilities: args.capabilities,
+          project: args.project,
+          from: args.from || 'mcp-client',
+        },
+      });
+    case 'resolve_capability': {
+      const q = new URLSearchParams();
+      if (args.capability) q.set('capability', String(args.capability));
+      if (Array.isArray(args.capabilities)) {
+        q.set('capabilities', args.capabilities.map(String).join(','));
+      }
+      if (args.project) q.set('project', String(args.project));
+      if (args.openOnly === false) q.set('open', '0');
+      const qs = q.toString();
+      return hubFetch(`/api/resolve${qs ? `?${qs}` : ''}`);
+    }
+    case 'deliver_intent':
+      return hubFetch('/api/deliver', {
+        method: 'POST',
+        body: {
+          to: args.to,
+          text: args.text,
+          intentId: args.intentId,
+          from: args.from || 'mcp-client',
+        },
+      });
+    case 'plane_list': {
+      const q = new URLSearchParams();
+      if (args.kind) q.set('kind', String(args.kind));
+      if (args.intentId) q.set('intentId', String(args.intentId));
+      if (args.project) q.set('project', String(args.project));
+      const qs = q.toString();
+      return hubFetch(`/api/plane${qs ? `?${qs}` : ''}`);
+    }
+    case 'plane_post':
+      return hubFetch('/api/plane', {
+        method: 'POST',
+        body: {
+          kind: args.kind,
+          text: args.text,
+          intentId: args.intentId,
+          agentId: args.agentId,
+          project: args.project,
+        },
+      });
     case 'context_related':
       return hubFetch(
         `/api/context/${encodeURIComponent(String(args.memoryId))}/related`

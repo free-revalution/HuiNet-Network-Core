@@ -37,11 +37,13 @@
     "cli": "ts-node cli/index.ts"
   },
   "keywords": [
-    "agent",
+    "agent-network",
     "a2a",
     "mcp",
-    "context",
-    "local",
+    "local-first",
+    "agent-discovery",
+    "intent",
+    "shared-cognition",
     "huinet"
   ],
   "author": "HuiNet Contributors",
