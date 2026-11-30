@@ -5,6 +5,8 @@
 | `logo.svg` | Canonical mark (README, docs) |
 | `logo-256.png` | Raster preview / social |
 | `logo-tray-white.svg` | White simplified glyph for menu-bar / dark chrome |
+| `dashboard.png` | README / Show HN dashboard screenshot |
+| `demo-terminal.txt` | Captured `huinet demo` transcript |
 
 App / dock / tray rasters live in `apps/desktop/src-tauri/icons/`:
 

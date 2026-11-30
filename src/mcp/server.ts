@@ -340,6 +340,24 @@ const TOOLS = [
         capabilities: { type: 'array', items: { type: 'string' } },
         project: { type: 'string' },
         openOnly: { type: 'boolean' },
+        includeSessions: {
+          type: 'boolean',
+          description: 'Include chat session nodes (default false)',
+        },
+      },
+    },
+  },
+  {
+    name: 'resolve',
+    description: 'Alias of resolve_capability',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        capability: { type: 'string' },
+        capabilities: { type: 'array', items: { type: 'string' } },
+        project: { type: 'string' },
+        openOnly: { type: 'boolean' },
+        includeSessions: { type: 'boolean' },
       },
     },
   },
@@ -364,9 +382,43 @@ const TOOLS = [
     },
   },
   {
+    name: 'deliver',
+    description: 'Alias of deliver_intent',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: {
+          oneOf: [
+            { type: 'string' },
+            { type: 'array', items: { type: 'string' } },
+          ],
+        },
+        text: { type: 'string' },
+        intentId: { type: 'string' },
+        from: { type: 'string' },
+      },
+      required: ['to', 'text'],
+    },
+  },
+  {
     name: 'plane_list',
     description:
       'List Shared Plane entries (claims, evidence, decisions, critiques)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: {
+          type: 'string',
+          enum: ['claim', 'evidence', 'decision', 'critique'],
+        },
+        intentId: { type: 'string' },
+        project: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'plane_get',
+    description: 'Alias of plane_list',
     inputSchema: {
       type: 'object',
       properties: {
@@ -564,17 +616,22 @@ async function callTool(
           from: args.from || 'mcp-client',
         },
       });
+    case 'resolve':
     case 'resolve_capability': {
       const q = new URLSearchParams();
       if (args.capability) q.set('capability', String(args.capability));
       if (Array.isArray(args.capabilities)) {
         q.set('capabilities', args.capabilities.map(String).join(','));
+      } else if (typeof args.capabilities === 'string' && args.capabilities) {
+        q.set('capabilities', String(args.capabilities));
       }
       if (args.project) q.set('project', String(args.project));
       if (args.openOnly === false) q.set('open', '0');
+      if (args.includeSessions === true) q.set('sessions', '1');
       const qs = q.toString();
       return hubFetch(`/api/resolve${qs ? `?${qs}` : ''}`);
     }
+    case 'deliver':
     case 'deliver_intent':
       return hubFetch('/api/deliver', {
         method: 'POST',
@@ -585,6 +642,7 @@ async function callTool(
           from: args.from || 'mcp-client',
         },
       });
+    case 'plane_get':
     case 'plane_list': {
       const q = new URLSearchParams();
       if (args.kind) q.set('kind', String(args.kind));
@@ -686,6 +744,12 @@ async function handle(req: JsonRpcReq): Promise<void> {
 }
 
 let buffer = '';
+let pending = 0;
+let stdinEnded = false;
+function maybeExit(): void {
+  if (stdinEnded && pending === 0) process.exit(0);
+}
+
 process.stdin.setEncoding('utf-8');
 process.stdin.on('data', (chunk) => {
   buffer += chunk;
@@ -696,7 +760,11 @@ process.stdin.on('data', (chunk) => {
     if (!line) continue;
     try {
       const req = JSON.parse(line) as JsonRpcReq;
-      void handle(req);
+      pending += 1;
+      void handle(req).finally(() => {
+        pending -= 1;
+        maybeExit();
+      });
     } catch (err) {
       send({
         jsonrpc: '2.0',
@@ -707,4 +775,7 @@ process.stdin.on('data', (chunk) => {
   }
 });
 
-process.stdin.on('end', () => process.exit(0));
+process.stdin.on('end', () => {
+  stdinEnded = true;
+  maybeExit();
+});

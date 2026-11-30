@@ -1,0 +1,10 @@
+✓ Seeded 3 demo peers
+✓ Intent intent-1796036723415-f7lvaj
+✓ Resolve 5 → OpenAI Codex | Demo Coder | Cursor
+✓ Delivered to 3 peer(s)
+✓ Plane decision plane-1796036723418-57zz93
+
+Next:
+  huinet ps
+  open http://127.0.0.1:19527   # Dashboard (read-only monitor)
+

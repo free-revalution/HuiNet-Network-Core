@@ -224,8 +224,12 @@ export async function printHubStatus(): Promise<void> {
     console.log(`  WS:         ${status.wsUrl}`);
     console.log(`  PID:        ${status.pid}`);
     console.log(`  Connected:  ${status.connectedAgents}`);
+    console.log(`  Open peers: ${status.openPeers ?? '—'}`);
     console.log(`  Inventory:  ${status.inventoryCount}`);
+    console.log(`  Intents:    ${status.intentCount ?? '—'}`);
+    console.log(`  Plane:      ${status.planeCount ?? '—'}`);
     console.log(`  Memories:   ${status.memoryCount}`);
+    console.log(`  Mail/tasks: ${status.unreadMail ?? 0} unread · ${status.openTasks ?? 0} open`);
     console.log('');
     return;
   }

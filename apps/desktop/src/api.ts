@@ -1,5 +1,7 @@
+/** Empty = same-origin (Hub-served UI). Vite dev sets VITE_HUINET_HTTP. */
 const API_BASE =
-  import.meta.env.VITE_HUINET_HTTP || 'http://127.0.0.1:19527';
+  import.meta.env.VITE_HUINET_HTTP ||
+  (typeof window !== 'undefined' ? '' : 'http://127.0.0.1:19527');
 
 async function request<T>(
   path: string,
@@ -123,6 +125,10 @@ export interface HubStatus {
   openTasks?: number;
   unreadMail?: number;
   pid?: number;
+  openPeers?: number;
+  intentCount?: number;
+  planeCount?: number;
+  startedAt?: number;
 }
 
 export interface DoctorResult {
@@ -333,6 +339,19 @@ export const api = {
       capabilities: string[];
       createdAt: number;
     }>('/api/intent', { method: 'POST', json: body }),
+  intentSchema: () =>
+    request<{ schemaVersion: number; description: string }>(
+      '/api/intent/schema'
+    ),
+  importIntents: (body: {
+    intents?: Array<Record<string, unknown>>;
+    jsonl?: string;
+  }) =>
+    request<{
+      ok: boolean;
+      imported: number;
+      skipped: number;
+    }>('/api/intent/import', { method: 'POST', json: body }),
   resolve: (query: {
     capability?: string;
     capabilities?: string;

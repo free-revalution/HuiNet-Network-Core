@@ -15,7 +15,7 @@ Make heterogeneous agents on your machine **addressable, discoverable, and inten
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Quick start](#quick-start) · [Network vs Team](docs/network-vs-team.md) · [Docs](docs/agent-integration.md) · [API](docs/api-reference.md)
+[Quick start](#quick-start) · [Network vs Team](docs/network-vs-team.md) · [Join network](docs/join-network.md) · [Show HN draft](docs/show-hn.md) · [Adapters](docs/adapters/TEMPLATE.md) · [API](docs/api-reference.md)
 
 </div>
 
@@ -35,6 +35,22 @@ Teams (CrewAI, Claude Agent Teams, LangGraph crews) may form **on top**. HuiNet 
  Cursor session ──┐
  Claude session ──┼──►  HuiNet Hub (127.0.0.1)  ──►  cards · intent · plane · mailbox
  Codex session  ──┘
+```
+
+## Like Docker (mental model)
+
+| Docker | HuiNet |
+|--------|--------|
+| `dockerd` | `huinet start` — Local Hub daemon on `127.0.0.1` |
+| `docker` CLI | `huinet` CLI — **control plane** (intent / resolve / deliver / plane / agents) |
+| Engine APIs + plugins | HTTP/WS APIs + **MCP tools** (agents join without a new runtime) |
+| Docker Desktop | Desktop / browser UI — **monitor dashboard** (read-first; Operate toggle for writes) |
+
+```bash
+huinet start                 # daemon
+huinet demo                  # seed demo peers + intent → resolve → deliver → plane
+huinet ps                    # dashboard snapshot
+huinet app                   # optional monitor window
 ```
 
 ## Network vs Team (read this)
@@ -73,11 +89,13 @@ npm install
 npm run build && npm run build:ui
 npm link                     # optional: global `huinet`
 
-huinet app                   # desktop + Hub
-# or: huinet start && open http://127.0.0.1:19527
+huinet start                 # Hub daemon (required)
+huinet ps                    # monitor snapshot
+huinet app                   # optional dashboard window
+# or: open http://127.0.0.1:19527
 ```
 
-Then: **Scan** → open sessions onto the network → publish an Intent → resolve capabilities → deliver.
+Control via **CLI / MCP**; use the UI to watch peers, intents, and plane.
 
 ```bash
 huinet app --quit
@@ -87,12 +105,38 @@ huinet stop
 ### 30-second CLI
 
 ```bash
-huinet agents scan
-huinet agents connect-all
-huinet context import --from cursor
-huinet bus send --to '*' --message 'hello network'
+huinet start
+huinet demo                  # works even with zero Cursor/Claude installs
+huinet ps
 huinet doctor
 ```
+
+Or step-by-step:
+
+```bash
+huinet agents scan
+huinet agents connect-all    # real peers, if any
+huinet intent publish --goal 'hello network' --capabilities mcp
+huinet resolve --capabilities mcp
+huinet plane post --kind claim --text 'network is up'
+```
+
+<p align="center">
+  <img src="docs/assets/dashboard.png" alt="HuiNet dashboard — monitor peers, intents, and plane" width="720" />
+</p>
+
+<details>
+<summary>Example <code>huinet demo</code> output</summary>
+
+```text
+✓ Seeded 3 demo peers
+✓ Intent …
+✓ Resolve 5 → OpenAI Codex | Demo Coder | Cursor
+✓ Delivered to 3 peer(s)
+✓ Plane decision …
+```
+
+</details>
 
 ## What you get
 
@@ -109,14 +153,14 @@ huinet doctor
 ## How it fits
 
 ```
-┌──────────────┐  MCP / WS   ┌──────────────────────────┐
-│  Agents      │◄───────────►│  Local Network Hub       │
-│  (sessions)  │             │  discover · intent ·     │
+┌──────────────┐  MCP / CLI  ┌──────────────────────────┐
+│  Agents      │◄───────────►│  Local Hub (daemon)      │
+│  (sessions)  │   control   │  discover · intent ·     │
 └──────────────┘             │  deliver · shared plane  │
                              └────────────┬─────────────┘
-                                          │
+                                          │ observe
                              ┌────────────▼─────────────┐
-                             │  Desktop network UI      │
+                             │  Desktop dashboard       │
                              └──────────────────────────┘
 ```
 
@@ -124,18 +168,20 @@ Optional **team overlays** (consult fan-out, external Crew/Teams) sit above this
 
 ## MCP snippet
 
+Agents join the control plane via MCP stdio (Hub must be running):
+
 ```json
 {
   "mcpServers": {
     "huinet": {
       "command": "huinet",
-      "args": ["mcp"]
+      "args": ["mcp", "serve"]
     }
   }
 }
 ```
 
-Or: `huinet mcp install-config --write`.
+Prefer: `huinet mcp install-config --write` (writes a resolved `node …/dist/src/mcp/server.js` entry + `HUINET_HTTP`).
 
 ## Data on disk
 
@@ -161,7 +207,12 @@ Or: `huinet mcp install-config --write`.
 
 ## Contributing
 
-Prefer **network adapters** (detectors, cards, Intent bridges, plane exporters) over orchestration algorithms.
+Prefer **network adapters** (detectors, cards, Intent bridges, plane exporters) over orchestration algorithms. Template: [`docs/adapters/TEMPLATE.md`](docs/adapters/TEMPLATE.md).
+
+```bash
+# 60s waist demo (Hub must be running)
+bash scripts/demo-network-60s.sh
+```
 
 1. `npm test` and `npm run build && npm run build:ui`  
 2. Keep Hub on `127.0.0.1` unless the change is explicitly about networking  

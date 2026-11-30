@@ -85,6 +85,30 @@ const SKILL_HINTS: Record<string, Array<AgentCard['skills'][0]>> = {
       tags: ['ide'],
     },
   ],
+  'demo-researcher': [
+    {
+      id: 'research',
+      name: 'Demo research peer',
+      description: 'Synthetic peer for cold-start / Show HN demos',
+      tags: ['mcp', 'research'],
+    },
+  ],
+  'demo-coder': [
+    {
+      id: 'code',
+      name: 'Demo coding peer',
+      description: 'Synthetic peer for cold-start / Show HN demos',
+      tags: ['mcp', 'cli', 'code'],
+    },
+  ],
+  'demo-ops': [
+    {
+      id: 'ops',
+      name: 'Demo ops peer',
+      description: 'Synthetic peer for cold-start / Show HN demos',
+      tags: ['cli'],
+    },
+  ],
 };
 
 export function buildAgentCard(
@@ -109,7 +133,7 @@ export function buildAgentCard(
 
   return {
     name: agent.name,
-    description: `${agent.name} on the HuiNet local fabric (${agent.presence})`,
+    description: `${agent.name} on the HuiNet local Agent Network (${agent.presence})`,
     version: agent.version,
     url: hub.httpUrl,
     protocol: 'huinet-local-a2a',
@@ -120,9 +144,9 @@ export function buildAgentCard(
         : [
             {
               id: 'peer',
-              name: 'Fabric peer',
-              description: 'Receives and sends messages on the local A2A bus',
-              tags: ['a2a'],
+              name: 'Network peer',
+              description: 'Receives and sends messages on the local network bus',
+              tags: ['a2a', 'network'],
             },
           ],
     capabilities: {
@@ -143,6 +167,27 @@ export function buildAgentCard(
   };
 }
 
+/** Soft A2A Agent Card checks for local cards (subset conformance). */
+export function assertAgentCardShape(card: AgentCard): string[] {
+  const errors: string[] = [];
+  if (!card.name) errors.push('name required');
+  if (!card.url) errors.push('url required');
+  if (!card.agentId) errors.push('agentId required');
+  if (!card.protocol) errors.push('protocol required');
+  if (!Array.isArray(card.skills) || card.skills.length === 0) {
+    errors.push('skills[] required');
+  } else {
+    for (const s of card.skills) {
+      if (!s.id || !s.name) errors.push(`skill missing id/name: ${s.id}`);
+    }
+  }
+  if (!card.capabilities || typeof card.capabilities.mailbox !== 'boolean') {
+    errors.push('capabilities.mailbox required');
+  }
+  if (!card.preferredTransport) errors.push('preferredTransport required');
+  return errors;
+}
+
 export function buildHubCard(hub: {
   httpUrl: string;
   wsUrl: string;
@@ -152,16 +197,20 @@ export function buildHubCard(hub: {
   return {
     name: 'HuiNet Local Hub',
     description:
-      'Same-machine Agent Fabric — discovery, mailbox, tasks, shared context',
+      'Same-machine Agent Network — discovery, intent, delivery, shared plane',
     url: hub.httpUrl,
     documentationUrl: `${hub.httpUrl}/`,
     protocol: 'huinet-local-a2a',
-    version: '2.2.0',
+    version: '2.3.0',
     preferredTransport: 'ws',
     additionalInterfaces: [
       { url: hub.wsUrl, transport: 'websocket-jsonrpc' },
       { url: `${hub.httpUrl}/api`, transport: 'http' },
       { url: 'stdio', transport: 'mcp' },
+      {
+        url: `${hub.httpUrl}/.well-known/agent-descriptions`,
+        transport: 'anp-discovery',
+      },
     ],
     skills: [
       {
@@ -170,14 +219,19 @@ export function buildHubCard(hub: {
         description: 'Scan and list local AI agents',
       },
       {
+        id: 'intent',
+        name: 'IntentDocs',
+        description: 'Publish and circulate task intent objects',
+      },
+      {
         id: 'mailbox',
         name: 'Mailbox',
         description: 'Durable per-agent inbox for MCP clients',
       },
       {
-        id: 'tasks',
-        name: 'Fabric tasks',
-        description: 'Lightweight A2A task lifecycle on this machine',
+        id: 'plane',
+        name: 'Shared Plane',
+        description: 'Claims, evidence, and decisions across peers',
       },
       {
         id: 'context',

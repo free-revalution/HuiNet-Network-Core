@@ -8,7 +8,11 @@ import type { HuiNetPaths } from '../paths';
 
 export type IntentStatus = 'open' | 'routed' | 'closed';
 
+/** Bump when IntentDoc fields / semantics change in a breaking way. */
+export const INTENT_SCHEMA_VERSION = 1 as const;
+
 export interface IntentDoc {
+  schemaVersion: typeof INTENT_SCHEMA_VERSION;
   id: string;
   goal: string;
   constraints: string[];
@@ -21,6 +25,25 @@ export interface IntentDoc {
   createdAt: number;
   updatedAt: number;
 }
+
+export const INTENT_SCHEMA = {
+  schemaVersion: INTENT_SCHEMA_VERSION,
+  description:
+    'Circulating task intent on the HuiNet local Agent Network (semantic waist)',
+  required: ['goal'],
+  properties: {
+    goal: { type: 'string', description: 'What should be achieved' },
+    constraints: { type: 'array', items: { type: 'string' } },
+    successCriteria: { type: 'array', items: { type: 'string' } },
+    capabilities: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Required capability tags for resolve()',
+    },
+    project: { type: 'string' },
+    from: { type: 'string' },
+  },
+} as const;
 
 interface IntentState {
   intents: IntentDoc[];
@@ -80,6 +103,7 @@ export class IntentStore {
     if (!goal) throw new Error('goal required');
     const now = Date.now();
     const doc: IntentDoc = {
+      schemaVersion: INTENT_SCHEMA_VERSION,
       id: newId(),
       goal,
       constraints: (input.constraints || []).map(String).filter(Boolean),
@@ -104,8 +128,35 @@ export class IntentStore {
     if (!doc) return undefined;
     doc.status = status;
     doc.updatedAt = Date.now();
+    if (!doc.schemaVersion) doc.schemaVersion = INTENT_SCHEMA_VERSION;
     save(state, this.paths);
     return doc;
+  }
+
+  /** Import IntentDocs from plain objects or JSONL-parsed rows. */
+  importMany(
+    rows: Array<Partial<IntentDoc> & { goal?: string }>
+  ): { imported: IntentDoc[]; skipped: number } {
+    const imported: IntentDoc[] = [];
+    let skipped = 0;
+    for (const row of rows) {
+      const goal = String(row.goal || '').trim();
+      if (!goal) {
+        skipped += 1;
+        continue;
+      }
+      imported.push(
+        this.create({
+          goal,
+          constraints: row.constraints,
+          successCriteria: row.successCriteria,
+          capabilities: row.capabilities,
+          project: row.project,
+          from: row.from || 'import',
+        })
+      );
+    }
+    return { imported, skipped };
   }
 }
 

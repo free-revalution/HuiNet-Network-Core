@@ -73,13 +73,20 @@ Recent bus messages.
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/.well-known/huinet/agents` | Local discovery directory |
+| GET | `/.well-known/agent-descriptions` | ANP-shaped directory (localhost) |
+| GET | `/api/intent/schema` | IntentDoc schema (v1) |
 | GET/POST | `/api/intent` | List / publish IntentDocs |
+| POST | `/api/intent/import` | Import intents JSON array or `jsonl` string |
 | POST | `/api/intent/:id/status` | Update intent status |
-| GET | `/api/resolve?capability=` | Capability → candidate agents |
+| GET | `/api/resolve?capability=` | Capability → candidate agents (`sessions=1` to include chat sessions; default peers only) |
 | POST | `/api/deliver` | Deliver text to peers (+ mailbox) |
 | GET/POST | `/api/plane` | Shared Plane list / post |
+| GET | `/api/status` | Hub dashboard counters (`openPeers`, `intentCount`, `planeCount`, …) |
+| POST | `/api/demo/seed` | Seed synthetic demo peers (cold-start / Show HN; survives scan merge) |
 
-See also [network-vs-team.md](./network-vs-team.md).
+
+Examples: [intentdoc.v1.json](./examples/intentdoc.v1.json), [intents.example.jsonl](./examples/intents.example.jsonl)  
+See also [network-vs-team.md](./network-vs-team.md), [join-network.md](./join-network.md).
 
 ### GET /api/mcp/config
 

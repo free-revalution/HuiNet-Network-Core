@@ -1,0 +1,2 @@
+{"goal":"Resolve capability tags for coding peers","capabilities":["code","mcp"],"project":"HuiNet"}
+{"goal":"Post a decision to the Shared Plane after review","capabilities":["mcp"],"successCriteria":["plane has a decision entry"]}

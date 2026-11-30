@@ -22,6 +22,7 @@ import {
   agentIdToMcpTarget,
   buildMcpSnippet,
   isMcpWired,
+  resolveMcpServerScript,
   wireMcpTarget,
 } from '../src/mcp/install';
 
@@ -30,7 +31,7 @@ const program = new Command();
 program
   .name('huinet')
   .description(
-    'HuiNet Local Agent Fabric — discover agents, share context, same-machine A2A'
+    'HuiNet Local Agent Network — hub daemon + CLI/MCP control plane (desktop is a monitor)'
   )
   .version('2.0.0');
 
@@ -481,6 +482,275 @@ netCmd
   });
 
 // =============================================================================
+// Network waist — Intent / Resolve / Deliver / Plane (CLI = control plane)
+// =============================================================================
+const intentCmd = program
+  .command('intent')
+  .description('IntentDocs on the local network (publish / list / import)');
+
+intentCmd
+  .command('list')
+  .description('List circulating IntentDocs')
+  .option('--status <status>', 'Filter by status')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const qs = options.status
+      ? `?status=${encodeURIComponent(options.status)}`
+      : '';
+    const data = await httpJson<{
+      intents: Array<{
+        id: string;
+        goal: string;
+        capabilities: string[];
+        status: string;
+        project?: string;
+      }>;
+    }>(`/api/intent${qs}`);
+    if (options.json) {
+      console.log(JSON.stringify(data, null, 2));
+      return;
+    }
+    if (!data.intents.length) {
+      console.log('No IntentDocs.');
+      return;
+    }
+    for (const doc of data.intents) {
+      const caps = doc.capabilities.length
+        ? ` [${doc.capabilities.join(', ')}]`
+        : '';
+      console.log(`  ${doc.status.padEnd(10)} ${doc.id}  ${doc.goal}${caps}`);
+    }
+  });
+
+intentCmd
+  .command('publish')
+  .description('Publish an IntentDoc')
+  .requiredOption('--goal <text>', 'Goal text')
+  .option('--capabilities <list>', 'Comma-separated capability tags')
+  .option('--project <name>', 'Project scope')
+  .option('--from <id>', 'Publisher id', 'cli')
+  .action(async (options) => {
+    await ensureHub();
+    const capabilities = options.capabilities
+      ? String(options.capabilities)
+          .split(',')
+          .map((s: string) => s.trim())
+          .filter(Boolean)
+      : [];
+    const doc = await httpJson<{ id: string; status: string }>('/api/intent', {
+      method: 'POST',
+      body: {
+        goal: options.goal,
+        capabilities,
+        project: options.project,
+        from: options.from,
+      },
+    });
+    console.log('✓ Intent', doc.id, doc.status);
+  });
+
+intentCmd
+  .command('import')
+  .description('Import IntentDocs from a JSONL file')
+  .requiredOption('--file <path>', 'Path to JSONL (one IntentDoc JSON per line)')
+  .action(async (options) => {
+    await ensureHub();
+    const jsonl = fs.readFileSync(path.resolve(options.file), 'utf-8');
+    const res = await httpJson<{ imported: number; skipped: number }>(
+      '/api/intent/import',
+      { method: 'POST', body: { jsonl } }
+    );
+    console.log(`✓ Imported ${res.imported} (skipped ${res.skipped})`);
+  });
+
+program
+  .command('resolve')
+  .description('Resolve capability tags → candidate local agents')
+  .option('--capability <tag>', 'Single capability')
+  .option('--capabilities <list>', 'Comma-separated capabilities')
+  .option('--project <name>', 'Project scope')
+  .option('--all', 'Include peers not yet a2a-open')
+  .option('--sessions', 'Include chat session nodes')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const q = new URLSearchParams();
+    if (options.capability) q.set('capability', options.capability);
+    if (options.capabilities) q.set('capabilities', options.capabilities);
+    if (options.project) q.set('project', options.project);
+    if (options.all) q.set('open', '0');
+    if (options.sessions) q.set('sessions', '1');
+    const qs = q.toString();
+    const data = await httpJson<{
+      hits: Array<{
+        agentId: string;
+        name: string;
+        score: number;
+        reasons: string[];
+      }>;
+    }>(`/api/resolve${qs ? `?${qs}` : ''}`);
+    if (options.json) {
+      console.log(JSON.stringify(data, null, 2));
+      return;
+    }
+    if (!data.hits.length) {
+      console.log('No candidates.');
+      return;
+    }
+    for (const h of data.hits) {
+      console.log(
+        `  ${String(h.score).padStart(3)}  ${h.name} (${h.agentId})  ${h.reasons.join(', ')}`
+      );
+    }
+  });
+
+program
+  .command('deliver')
+  .description('Deliver a message (optionally bound to an IntentDoc)')
+  .requiredOption('--to <ids>', 'Comma-separated agent ids (or *)')
+  .requiredOption('--text <message>', 'Delivery text')
+  .option('--intent <id>', 'IntentDoc id')
+  .option('--from <id>', 'Sender id', 'cli')
+  .action(async (options) => {
+    await ensureHub();
+    const to =
+      options.to === '*'
+        ? '*'
+        : String(options.to)
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean);
+    const res = await httpJson<{ delivered: number; peers: string[] }>(
+      '/api/deliver',
+      {
+        method: 'POST',
+        body: {
+          to,
+          text: options.text,
+          intentId: options.intent,
+          from: options.from,
+        },
+      }
+    );
+    console.log(`✓ Delivered to ${res.delivered} peer(s)`, res.peers.join(', '));
+  });
+
+const planeCmd = program
+  .command('plane')
+  .description('Shared Plane — claims / evidence / decisions / critiques');
+
+planeCmd
+  .command('list')
+  .description('List Shared Plane entries')
+  .option('--kind <kind>', 'claim|evidence|decision|critique')
+  .option('--intent <id>', 'Filter by intent id')
+  .option('--project <name>', 'Project scope')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const q = new URLSearchParams();
+    if (options.kind) q.set('kind', options.kind);
+    if (options.intent) q.set('intentId', options.intent);
+    if (options.project) q.set('project', options.project);
+    const qs = q.toString();
+    const data = await httpJson<{
+      entries: Array<{
+        id: string;
+        kind: string;
+        text: string;
+        agentId?: string;
+        intentId?: string;
+      }>;
+    }>(`/api/plane${qs ? `?${qs}` : ''}`);
+    if (options.json) {
+      console.log(JSON.stringify(data, null, 2));
+      return;
+    }
+    if (!data.entries.length) {
+      console.log('Plane empty.');
+      return;
+    }
+    for (const e of data.entries) {
+      const who = e.agentId ? ` @${e.agentId}` : '';
+      console.log(`  [${e.kind}]${who}  ${e.text}`);
+    }
+  });
+
+planeCmd
+  .command('post')
+  .description('Post to the Shared Plane')
+  .requiredOption('--kind <kind>', 'claim|evidence|decision|critique')
+  .requiredOption('--text <text>', 'Entry text')
+  .option('--intent <id>', 'Related IntentDoc id')
+  .option('--agent <id>', 'Author agent id', 'cli')
+  .option('--project <name>', 'Project scope')
+  .action(async (options) => {
+    await ensureHub();
+    const entry = await httpJson<{ id: string; kind: string }>('/api/plane', {
+      method: 'POST',
+      body: {
+        kind: options.kind,
+        text: options.text,
+        intentId: options.intent,
+        agentId: options.agent,
+        project: options.project,
+      },
+    });
+    console.log('✓ Plane', entry.kind, entry.id);
+  });
+
+program
+  .command('ps')
+  .description('Dashboard snapshot (docker ps–style): hub + peers + waist')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const [status, agents, intents, plane] = await Promise.all([
+      httpJson<Record<string, unknown>>('/api/status'),
+      httpJson<{ agents: Array<{ id: string; name: string; a2aOpen?: boolean; presence?: string }> }>(
+        '/api/agents'
+      ),
+      httpJson<{ intents: unknown[] }>('/api/intent'),
+      httpJson<{ entries: unknown[] }>('/api/plane'),
+    ]);
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            status,
+            peers: agents.agents.filter((a) => a.a2aOpen),
+            intentCount: intents.intents.length,
+            planeCount: plane.entries.length,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    console.log('\nHuiNet dashboard\n');
+    console.log(
+      `  Hub     running  pid ${status.pid}  ${status.httpUrl}`
+    );
+    console.log(
+      `  Peers   ${status.openPeers ?? agents.agents.filter((a) => a.a2aOpen).length} open / ${status.inventoryCount} inventory`
+    );
+    console.log(
+      `  Waist   ${intents.intents.length} intents · ${plane.entries.length} plane · ${status.unreadMail ?? 0} mail · ${status.openTasks ?? 0} tasks`
+    );
+    const open = agents.agents.filter((a) => a.a2aOpen);
+    if (open.length) {
+      console.log('\n  Open peers');
+      for (const a of open.slice(0, 24)) {
+        console.log(`    ● ${a.name} (${a.id})`);
+      }
+      if (open.length > 24) console.log(`    … +${open.length - 24} more`);
+    }
+    console.log('');
+  });
+
+// =============================================================================
 // Brief
 // =============================================================================
 const briefCmd = program
@@ -523,6 +793,14 @@ briefCmd
 // MCP
 // =============================================================================
 const mcpCmd = program.command('mcp').description('MCP helpers');
+mcpCmd
+  .command('serve')
+  .description('Run the MCP stdio server (agents join the network via tools)')
+  .action(async () => {
+    await ensureHubRunning({ quiet: true });
+    // Attach this process to MCP stdio (same entry agents already wire)
+    require(resolveMcpServerScript());
+  });
 mcpCmd
   .command('install-config')
   .description('Print / write MCP config snippets for local agents')
@@ -686,6 +964,82 @@ program
 // =============================================================================
 // Doctor
 // =============================================================================
+program
+  .command('demo')
+  .description(
+    'Cold-start Show HN walk: seed demo peers → intent → resolve → deliver → plane'
+  )
+  .option('--no-seed', 'Skip seeding synthetic demo peers')
+  .option('--json', 'Print final status as JSON')
+  .action(async (options) => {
+    await ensureHub();
+    if (options.seed !== false) {
+      const seeded = await httpJson<{ seeded: number }>('/api/demo/seed', {
+        method: 'POST',
+        body: { open: true },
+      });
+      console.log(`✓ Seeded ${seeded.seeded} demo peers`);
+    }
+
+    const intent = await httpJson<{ id: string }>('/api/intent', {
+      method: 'POST',
+      body: {
+        goal: 'Show HN: confirm local Agent Network waist',
+        capabilities: ['mcp', 'code'],
+        successCriteria: ['resolve hits demo peers', 'plane decision posted'],
+        from: 'show-hn-demo',
+      },
+    });
+    console.log(`✓ Intent ${intent.id}`);
+
+    const hits = await httpJson<{
+      hits: Array<{ agentId: string; name: string; score: number }>;
+    }>('/api/resolve?capabilities=mcp,code');
+    if (!hits.hits.length) {
+      console.error('✗ No resolve hits — try: huinet demo (with seed)');
+      process.exit(2);
+    }
+    console.log(
+      `✓ Resolve ${hits.hits.length} → ${hits.hits
+        .slice(0, 3)
+        .map((h) => h.name)
+        .join(' | ')}`
+    );
+
+    const to = hits.hits.slice(0, 3).map((h) => h.agentId);
+    const delivered = await httpJson<{ delivered: number }>('/api/deliver', {
+      method: 'POST',
+      body: {
+        to,
+        text: 'Show HN demo deliver',
+        intentId: intent.id,
+        from: 'show-hn-demo',
+      },
+    });
+    console.log(`✓ Delivered to ${delivered.delivered} peer(s)`);
+
+    const plane = await httpJson<{ id: string; kind: string }>('/api/plane', {
+      method: 'POST',
+      body: {
+        kind: 'decision',
+        text: 'Show HN demo: network waist OK',
+        intentId: intent.id,
+        agentId: 'show-hn-demo',
+      },
+    });
+    console.log(`✓ Plane ${plane.kind} ${plane.id}`);
+
+    const status = await httpJson<Record<string, unknown>>('/api/status');
+    if (options.json) {
+      console.log(JSON.stringify({ intent, hits: hits.hits, delivered, plane, status }, null, 2));
+    } else {
+      console.log('\nNext:');
+      console.log('  huinet ps');
+      console.log('  open http://127.0.0.1:19527   # Dashboard (read-only monitor)');
+      console.log('');
+    }
+  });
+
 program
   .command('doctor')
   .description('Check HuiNet local hub health')

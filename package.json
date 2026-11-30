@@ -1,7 +1,7 @@
 {
   "name": "@huinet/network",
   "version": "2.0.0",
-  "description": "Local Agent Fabric — same-machine agent discovery, A2A bus, and shared context hub",
+  "description": "Local Agent Network — hub daemon + CLI/MCP control plane; desktop is a monitor dashboard",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
   "bin": {
@@ -34,7 +34,9 @@
     "lint": "eslint src cli --ext .ts",
     "prepublishOnly": "npm run build && npm test",
     "start": "node dist/cli/index.js",
-    "cli": "ts-node cli/index.ts"
+    "cli": "ts-node cli/index.ts",
+    "audit:network": "bash scripts/audit-network.sh",
+    "demo:network": "bash scripts/demo-network-60s.sh"
   },
   "keywords": [
     "agent-network",

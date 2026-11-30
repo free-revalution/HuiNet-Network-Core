@@ -42,8 +42,19 @@ import { createTaskBoard, type TaskBoard } from './tasks';
 import { createFabricBrief, type FabricBriefStore } from './brief';
 import { buildFabricCanvas } from './json-canvas';
 import { buildAgentCard, buildHubCard } from './agent-card';
-import { createIntentStore, type IntentStore } from './intent-store';
+import {
+  createIntentStore,
+  INTENT_SCHEMA,
+  type IntentStore,
+} from './intent-store';
 import { createPlaneStore, type PlaneStore } from './plane-store';
+import {
+  buildDemoPeers,
+  isDemoPeerId,
+  loadDemoPeers,
+  mergeInventoryWithDemo,
+  saveDemoPeers,
+} from './demo-peers';
 import { resolveCapability } from './resolve';
 import { netFetch } from './net-bridge';
 import { runTerminal } from './terminal';
@@ -91,6 +102,10 @@ export interface LocalHubStatus {
   openTasks?: number;
   unreadMail?: number;
   startedAt?: number;
+  /** Peers with a2aOpen on the local network */
+  openPeers?: number;
+  intentCount?: number;
+  planeCount?: number;
 }
 
 export class LocalHub extends EventEmitter {
@@ -259,16 +274,51 @@ export class LocalHub extends EventEmitter {
   async refreshInventory() {
     this.scanner.setConnected(this.directory.getConnected().map((a) => a.id));
     const snap = await this.scanner.scan();
-    this.directory.setInventory(snap.agents);
+    const demos = loadDemoPeers(this.paths);
+    const agents = mergeInventoryWithDemo(snap.agents, demos);
+    this.directory.setInventory(agents);
     pruneA2aOpen(
-      snap.agents.map((a) => a.id),
+      agents.map((a) => a.id),
       this.paths
     );
-    return snap;
+    return { ...snap, agents };
+  }
+
+  /** Seed synthetic peers so resolve/deliver works with zero local agents installed. */
+  seedDemoPeers(options?: { open?: boolean }): {
+    ok: boolean;
+    agents: EnrichedAgent[];
+    seeded: number;
+  } {
+    const demos = buildDemoPeers();
+    saveDemoPeers(demos, this.paths);
+    const open = options?.open !== false;
+    for (const d of demos) {
+      setA2aOpen(d.id, open, this.paths);
+      this.directory.register({
+        id: d.id,
+        name: d.name,
+        transport: 'api',
+        connectedAt: Date.now(),
+        lastHeartbeat: Date.now(),
+        metadata: { demo: true },
+      });
+    }
+    const scanned = this.directory
+      .getInventory()
+      .filter((a) => !isDemoPeerId(a.id));
+    this.directory.setInventory(mergeInventoryWithDemo(scanned, demos));
+    return {
+      ok: true,
+      seeded: demos.length,
+      agents: this.enrichAgents().filter((a) => isDemoPeerId(a.id)),
+    };
   }
 
   getStatus(): LocalHubStatus {
     const taskSummary = this.tasks.summary();
+    const access = loadNetworkAccess(this.paths);
+    const openPeers = Object.values(access.a2aOpen || {}).filter(Boolean).length;
     return {
       running: this.running,
       httpUrl: `http://${this.config.host}:${this.config.httpPort}`,
@@ -280,6 +330,9 @@ export class LocalHub extends EventEmitter {
       openTasks: taskSummary.open,
       unreadMail: this.mailbox.unreadCount(),
       startedAt: this.startedAt || undefined,
+      openPeers,
+      intentCount: this.intents.list().length,
+      planeCount: this.plane.list().length,
     };
   }
 
@@ -371,6 +424,23 @@ export class LocalHub extends EventEmitter {
 
       if (p === '/api/status' && req.method === 'GET') {
         this.json(res, 200, this.getStatus());
+        return;
+      }
+
+      // Cold-start / Show HN: synthetic peers that survive scan merges
+      if (p === '/api/demo/seed' && req.method === 'POST') {
+        let open = true;
+        try {
+          const raw = await this.readBody(req);
+          if (raw.trim()) {
+            const body = JSON.parse(raw) as { open?: boolean };
+            if (body.open === false) open = false;
+          }
+        } catch {
+          // empty body is fine
+        }
+        const result = this.seedDemoPeers({ open });
+        this.json(res, 200, result);
         return;
       }
 
@@ -794,7 +864,69 @@ export class LocalHub extends EventEmitter {
         return;
       }
 
+      // ANP-shaped discovery directory (localhost mapping of agent-descriptions)
+      if (
+        (p === '/.well-known/agent-descriptions' ||
+          p === '/api/network/anp') &&
+        req.method === 'GET'
+      ) {
+        const agents = this.enrichAgents();
+        const hub = this.hubUrls();
+        this.json(res, 200, {
+          '@context': {
+            '@vocab': 'https://schema.org/',
+            ad: 'https://agent-network-protocol.com/ad#',
+          },
+          '@type': 'CollectionPage',
+          url: `${hub.httpUrl}/.well-known/agent-descriptions`,
+          name: 'HuiNet local agent descriptions',
+          description:
+            'Localhost ANP-shaped directory — not a public internet registry',
+          items: agents.map((a) => ({
+            '@type': 'ad:AgentDescription',
+            name: a.title || a.name,
+            '@id': `${hub.httpUrl}/api/agents/${encodeURIComponent(a.id)}/card`,
+          })),
+        });
+        return;
+      }
+
       // --- IntentDocs (semantic waist) ---
+      if (p === '/api/intent/schema' && req.method === 'GET') {
+        this.json(res, 200, INTENT_SCHEMA);
+        return;
+      }
+
+      if (p === '/api/intent/import' && req.method === 'POST') {
+        try {
+          const body = JSON.parse(await this.readBody(req)) as {
+            intents?: Array<Record<string, unknown>>;
+            jsonl?: string;
+          };
+          let rows: Array<Record<string, unknown>> = [];
+          if (Array.isArray(body.intents)) rows = body.intents;
+          else if (typeof body.jsonl === 'string') {
+            rows = body.jsonl
+              .split('\n')
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .map((line) => JSON.parse(line) as Record<string, unknown>);
+          }
+          const result = this.intents.importMany(
+            rows as Array<{ goal?: string }>
+          );
+          this.json(res, 200, {
+            ok: true,
+            imported: result.imported.length,
+            skipped: result.skipped,
+            intents: result.imported,
+          });
+        } catch (err) {
+          this.json(res, 400, { error: (err as Error).message });
+        }
+        return;
+      }
+
       if (p === '/api/intent' && req.method === 'GET') {
         const status = url.searchParams.get('status') as
           | 'open'
@@ -842,6 +974,9 @@ export class LocalHub extends EventEmitter {
         const caps = url.searchParams.get('capabilities');
         const project = url.searchParams.get('project') || undefined;
         const openOnly = url.searchParams.get('open') !== '0';
+        const includeSessions =
+          url.searchParams.get('sessions') === '1' ||
+          url.searchParams.get('includeSessions') === '1';
         const hits = resolveCapability(
           this.enrichAgents(),
           this.hubUrls(),
@@ -852,6 +987,7 @@ export class LocalHub extends EventEmitter {
               : undefined,
             project,
             openOnly,
+            includeSessions,
           }
         );
         this.json(res, 200, {

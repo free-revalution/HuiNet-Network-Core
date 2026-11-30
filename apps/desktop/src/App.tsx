@@ -21,6 +21,7 @@ import {
 } from './i18n';
 
 type Layer =
+  | 'dashboard'
   | 'fabric'
   | 'intent'
   | 'plane'
@@ -32,6 +33,7 @@ type Layer =
   | 'system';
 
 const NAV_IDS: Layer[] = [
+  'dashboard',
   'fabric',
   'intent',
   'plane',
@@ -83,7 +85,25 @@ export default function App() {
   const t = useMemo(() => createT(locale), [locale]);
   const nav = useMemo(() => navItems(t), [t]);
 
-  const [layer, setLayer] = useState<Layer>('fabric');
+  const [layer, setLayer] = useState<Layer>('dashboard');
+  const [operatorMode, setOperatorMode] = useState(() => {
+    try {
+      return localStorage.getItem('huinet.operator') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleOperator = () => {
+    setOperatorMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('huinet.operator', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [status, setStatus] = useState<HubStatus | null>(null);
@@ -126,6 +146,17 @@ export default function App() {
   >([]);
   const [consultMode, setConsultMode] = useState(false);
   const [consultPeers, setConsultPeers] = useState<string[]>([]);
+  const [networkMode, setNetworkMode] = useState<'directory' | 'topology'>(
+    () => {
+      try {
+        return localStorage.getItem('huinet.network.mode') === 'topology'
+          ? 'topology'
+          : 'directory';
+      } catch {
+        return 'directory';
+      }
+    }
+  );
   const [intents, setIntents] = useState<
     Array<{
       id: string;
@@ -191,19 +222,43 @@ export default function App() {
   const refresh = useCallback(async () => {
     try {
       setError(null);
-      const [s, a, bus] = await Promise.all([
-        api.status(),
-        api.agents(),
-        api.busMessages().catch(
-          (): import('./api').BusSnapshot => ({
-            messages: [],
-            tokenTotals: {},
-            tokenSum: 0,
-          })
-        ),
-      ]);
+      // Prefer status first so dashboard KPIs paint even if agents lag
+      let s = await api.status().catch(() => null);
+      let agentsRes = await api.agents().catch(() => ({ agents: [] as Agent[] }));
+      // Hub just restarted / race: retry + scan when inventory exists but list is empty
+      if (!agentsRes.agents?.length) {
+        await new Promise((r) => setTimeout(r, 350));
+        s = (await api.status().catch(() => s)) || s;
+        agentsRes = await api.agents().catch(() => ({ agents: [] as Agent[] }));
+      }
+      if (!agentsRes.agents?.length && (s?.inventoryCount || 0) > 0) {
+        try {
+          agentsRes = await api.scan();
+          s = (await api.status().catch(() => s)) || s;
+        } catch {
+          // ignore — fall through with empty list
+        }
+      }
+      // Cold start with demo peers already seeded but not yet in inventory list
+      if (!agentsRes.agents?.length) {
+        try {
+          agentsRes = await api.scan();
+          s = (await api.status().catch(() => s)) || s;
+        } catch {
+          // ignore
+        }
+      }
+      const bus = await api.busMessages().catch(
+        (): import('./api').BusSnapshot => ({
+          messages: [],
+          tokenTotals: {},
+          tokenSum: 0,
+        })
+      );
+      if (!s) throw new Error('Hub status unavailable');
       setStatus(s);
-      setAgents(a.agents);
+      setAgents(agentsRes.agents);
+      const a = agentsRes;
       setMessages(bus.messages);
       setTokenTotals((prev) => {
         const next = { ...prev };
@@ -256,15 +311,16 @@ export default function App() {
 
   useEffect(() => {
     if (offline) return;
-    if (layer === 'intent') {
+    if (layer === 'dashboard' || layer === 'intent') {
       void api
         .intents()
         .then((r) => setIntents(r.intents))
         .catch((e) => setError((e as Error).message));
     }
-    if (layer === 'plane') {
+    if (layer === 'dashboard' || layer === 'plane') {
+      // Shared Plane is network-wide — do not inherit Memory's project filter
       void api
-        .plane({ project: projectFilter || undefined })
+        .plane()
         .then((r) => setPlaneEntries(r.entries))
         .catch((e) => setError((e as Error).message));
     }
@@ -814,12 +870,20 @@ export default function App() {
             {offline
               ? t('title.offline')
               : t('title.fabric', {
-                  open: openCount,
-                  total: fabricAgents.length,
+                  open: status?.openPeers ?? openCount,
+                  total: status?.inventoryCount ?? fabricAgents.length,
                 })}
           </span>
         </div>
         <div className="titlebar-actions">
+          <button
+            type="button"
+            className={`lang-btn ${operatorMode ? 'on' : ''}`}
+            title={t('dash.operatorHint')}
+            onClick={toggleOperator}
+          >
+            {t('dash.operator')}
+          </button>
           <div className="lang-switch" title={t('lang.toggle')}>
             <button
               type="button"
@@ -1115,22 +1179,58 @@ export default function App() {
                 {layer === 'fabric' && (
                   <>
                     <button
-                      className={`btn ghost ${consultMode ? 'on' : ''}`}
-                      onClick={() => setConsultMode((v) => !v)}
-                      title={t('fabric.consultHint')}
+                      className={`btn ghost ${networkMode === 'directory' ? 'on' : ''}`}
+                      onClick={() => {
+                        setNetworkMode('directory');
+                        try {
+                          localStorage.setItem(
+                            'huinet.network.mode',
+                            'directory'
+                          );
+                        } catch {
+                          // ignore
+                        }
+                      }}
                     >
-                      {t('fabric.consult')}
-                      {consultMode && consultPeers.length > 0
-                        ? ` · ${consultPeers.length}`
-                        : ''}
+                      {t('dir.directory')}
                     </button>
                     <button
-                      className="btn ghost"
-                      disabled={busy}
-                      onClick={() => void onExportCanvas()}
+                      className={`btn ghost ${networkMode === 'topology' ? 'on' : ''}`}
+                      onClick={() => {
+                        setNetworkMode('topology');
+                        try {
+                          localStorage.setItem(
+                            'huinet.network.mode',
+                            'topology'
+                          );
+                        } catch {
+                          // ignore
+                        }
+                      }}
                     >
-                      {t('fabric.exportCanvas')}
+                      {t('dir.topology')}
                     </button>
+                    {networkMode === 'topology' && (
+                      <>
+                        <button
+                          className={`btn ghost ${consultMode ? 'on' : ''}`}
+                          onClick={() => setConsultMode((v) => !v)}
+                          title={t('fabric.consultHint')}
+                        >
+                          {t('fabric.consult')}
+                          {consultMode && consultPeers.length > 0
+                            ? ` · ${consultPeers.length}`
+                            : ''}
+                        </button>
+                        <button
+                          className="btn ghost"
+                          disabled={busy}
+                          onClick={() => void onExportCanvas()}
+                        >
+                          {t('fabric.exportCanvas')}
+                        </button>
+                      </>
+                    )}
                     {selected && (
                       <button
                         className="btn ghost"
@@ -1139,9 +1239,7 @@ export default function App() {
                           void onToggleA2a(selected, !selected.a2aOpen)
                         }
                       >
-                        {selected.a2aOpen
-                          ? t('fabric.leave')
-                          : t('fabric.join')}
+                        {selected.a2aOpen ? t('dir.leave') : t('dir.join')}
                       </button>
                     )}
                   </>
@@ -1153,46 +1251,212 @@ export default function App() {
               className={`workspace-body ${inspectorOpen ? '' : 'inspector-collapsed'}`}
             >
               <section className="stage-main">
-                {layer === 'fabric' && (
-                  <div className="fabric-wrap">
-                    <NetworkCanvas
-                      agents={fabricAgents}
-                      selectedId={selectedId}
-                      messages={messages}
-                      tokenTotals={tokenTotals}
-                      tokenSum={tokenSum}
-                      memoryCount={status?.memoryCount ?? 0}
-                      openCount={openCount}
-                      t={t}
-                      onSelect={handleSelect}
-                      onToggle={(a, open) => void onToggleA2a(a, open)}
-                    />
-                    <div className="a2a-compose">
-                      {consultMode ? (
-                        <div className="consult-peers">
+                {layer === 'dashboard' && (
+                  <div className="panel dashboard-panel">
+                    <p className="muted insp-empty-sm">{t('dash.hint')}</p>
+                    <div className="dash-kpis">
+                      <button
+                        type="button"
+                        className="dash-kpi"
+                        onClick={() => setLayer('fabric')}
+                      >
+                        <strong>
+                          {status?.openPeers ?? openCount}/
+                          {status?.inventoryCount ?? fabricAgents.length}
+                        </strong>
+                        <span>{t('dash.kpi.peers')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dash-kpi"
+                        onClick={() => setLayer('intent')}
+                      >
+                        <strong>
+                          {status?.intentCount ?? intents.length}
+                        </strong>
+                        <span>{t('dash.kpi.intents')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dash-kpi"
+                        onClick={() => setLayer('plane')}
+                      >
+                        <strong>
+                          {status?.planeCount ?? planeEntries.length}
+                        </strong>
+                        <span>{t('dash.kpi.plane')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dash-kpi"
+                        onClick={() => setLayer('work')}
+                      >
+                        <strong>
+                          {(status?.unreadMail ?? 0) +
+                            (status?.openTasks ?? openTasksCount)}
+                        </strong>
+                        <span>{t('dash.kpi.mailTasks')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dash-kpi"
+                        onClick={() => setLayer('memory')}
+                      >
+                        <strong>{status?.memoryCount ?? memories.length}</strong>
+                        <span>{t('dash.kpi.memory')}</span>
+                      </button>
+                      <div className="dash-kpi static">
+                        <strong className="mono">
+                          {status?.pid ?? '—'}
+                        </strong>
+                        <span>{t('dash.kpi.hub')}</span>
+                      </div>
+                    </div>
+
+                    <div className="dash-grid">
+                      <div className="dash-card">
+                        <div className="insp-kicker">{t('dash.openPeers')}</div>
+                        {fabricAgents.filter((a) => a.a2aOpen).length === 0 && (
+                          <p className="muted">{t('dash.noPeers')}</p>
+                        )}
+                        <div className="list">
                           {fabricAgents
                             .filter((a) => a.a2aOpen)
+                            .slice(0, 8)
                             .map((a) => (
-                              <label key={a.id} className="consult-chip">
-                                <input
-                                  type="checkbox"
-                                  checked={consultPeers.includes(a.id)}
-                                  onChange={() => toggleConsultPeer(a.id)}
-                                />
-                                <span>
-                                  {a.kind === 'session'
-                                    ? a.title || a.name
-                                    : a.name}
-                                </span>
-                              </label>
+                              <button
+                                key={a.id}
+                                type="button"
+                                className="list-row"
+                                onClick={() => {
+                                  handleSelect(a.id);
+                                  setLayer('fabric');
+                                }}
+                              >
+                                <div className="list-main">
+                                  <strong>
+                                    {a.kind === 'session'
+                                      ? a.title || a.name
+                                      : a.name}
+                                  </strong>
+                                  <span className="mono muted">
+                                    {(a.capabilities || []).slice(0, 4).join(', ') ||
+                                      a.id}
+                                  </span>
+                                </div>
+                              </button>
                             ))}
-                          {!fabricAgents.some((a) => a.a2aOpen) && (
-                            <span className="muted">
-                              {t('fabric.consultHint')}
-                            </span>
-                          )}
                         </div>
-                      ) : (
+                      </div>
+                      <div className="dash-card">
+                        <div className="insp-kicker">{t('dash.recentIntents')}</div>
+                        {intents.length === 0 && (
+                          <p className="muted">{t('intent.empty')}</p>
+                        )}
+                        <div className="list">
+                          {intents.slice(0, 6).map((doc) => (
+                            <button
+                              key={doc.id}
+                              type="button"
+                              className="list-row"
+                              onClick={() => {
+                                setActiveIntentId(doc.id);
+                                setLayer('intent');
+                              }}
+                            >
+                              <div className="list-main">
+                                <strong>{doc.goal}</strong>
+                                <span className="mono muted">{doc.status}</span>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="dash-card">
+                        <div className="insp-kicker">{t('dash.recentPlane')}</div>
+                        {planeEntries.length === 0 && (
+                          <p className="muted">{t('plane.empty')}</p>
+                        )}
+                        <div className="list">
+                          {planeEntries.slice(0, 6).map((e) => (
+                            <div key={e.id} className="list-row">
+                              <div className="list-main">
+                                <strong className="mono">{e.kind}</strong>
+                                <span>{e.text}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="dash-card">
+                        <div className="insp-kicker">{t('dash.cli')}</div>
+                        <pre className="dash-cli mono">
+                          {`huinet start
+huinet ps
+huinet intent publish --goal "…" --capabilities mcp
+huinet resolve --capabilities mcp
+huinet plane list
+huinet mcp serve`}
+                        </pre>
+                        <p className="muted insp-empty-sm">{t('dash.cliHint')}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {layer === 'fabric' && networkMode === 'directory' && (
+                  <div className="panel directory-panel">
+                    <p className="muted insp-empty-sm">{t('dir.hint')}</p>
+                    <div className="list">
+                      {fabricAgents.length === 0 && (
+                        <p className="muted">{t('dir.empty')}</p>
+                      )}
+                      {fabricAgents.map((a) => (
+                        <div
+                          key={a.id}
+                          className={`list-row dir-row ${selectedId === a.id ? 'active' : ''}`}
+                          onClick={() => handleSelect(a.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSelect(a.id);
+                          }}
+                          role="button"
+                          tabIndex={0}
+                        >
+                          <div className="list-main">
+                            <strong>
+                              {a.kind === 'session'
+                                ? a.title || a.name
+                                : a.name}
+                            </strong>
+                            <span className="mono muted">
+                              {t('dir.status')}:{' '}
+                              {a.a2aOpen
+                                ? t('presence.onFabric')
+                                : agentStatusLabel(a, t)}
+                              {a.project ? ` · ${a.project}` : ''}
+                              {a.parentId ? ` · ${a.parentId}` : ''}
+                            </span>
+                            <span className="mono muted">
+                              {t('dir.caps')}:{' '}
+                              {(a.capabilities || []).join(', ') || '—'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn ghost"
+                            disabled={busy || toggling === a.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onToggleA2a(a, !a.a2aOpen);
+                            }}
+                          >
+                            {a.a2aOpen ? t('dir.leave') : t('dir.join')}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    {operatorMode && (
+                      <div className="a2a-compose">
                         <select
                           className="field"
                           value={busTo}
@@ -1209,36 +1473,119 @@ export default function App() {
                               </option>
                             ))}
                         </select>
-                      )}
-                      <input
-                        className="field grow"
-                        placeholder={
-                          consultMode
-                            ? t('fabric.consultHint')
-                            : t('fabric.sendPlaceholder')
-                        }
-                        value={busText}
-                        onChange={(e) => setBusText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') void onSend();
-                        }}
-                      />
-                      <button
-                        className="btn"
-                        disabled={busy}
-                        onClick={() => void onSend()}
-                      >
-                        {consultMode
-                          ? t('fabric.consultSend')
-                          : t('common.send')}
-                      </button>
-                    </div>
+                        <input
+                          className="field grow"
+                          placeholder={t('fabric.sendPlaceholder')}
+                          value={busText}
+                          onChange={(e) => setBusText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void onSend();
+                          }}
+                        />
+                        <button
+                          className="btn"
+                          disabled={busy}
+                          onClick={() => void onSend()}
+                        >
+                          {t('common.send')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {layer === 'fabric' && networkMode === 'topology' && (
+                  <div className="fabric-wrap">
+                    <NetworkCanvas
+                      agents={fabricAgents}
+                      selectedId={selectedId}
+                      messages={messages}
+                      tokenTotals={tokenTotals}
+                      tokenSum={tokenSum}
+                      memoryCount={status?.memoryCount ?? 0}
+                      openCount={openCount}
+                      t={t}
+                      onSelect={handleSelect}
+                      onToggle={(a, open) => void onToggleA2a(a, open)}
+                    />
+                    {operatorMode && (
+                      <div className="a2a-compose">
+                        {consultMode ? (
+                          <div className="consult-peers">
+                            {fabricAgents
+                              .filter((a) => a.a2aOpen)
+                              .map((a) => (
+                                <label key={a.id} className="consult-chip">
+                                  <input
+                                    type="checkbox"
+                                    checked={consultPeers.includes(a.id)}
+                                    onChange={() => toggleConsultPeer(a.id)}
+                                  />
+                                  <span>
+                                    {a.kind === 'session'
+                                      ? a.title || a.name
+                                      : a.name}
+                                  </span>
+                                </label>
+                              ))}
+                            {!fabricAgents.some((a) => a.a2aOpen) && (
+                              <span className="muted">
+                                {t('fabric.consultHint')}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <select
+                            className="field"
+                            value={busTo}
+                            onChange={(e) => setBusTo(e.target.value)}
+                          >
+                            <option value="*">{t('common.broadcast')}</option>
+                            {fabricAgents
+                              .filter((a) => a.a2aOpen)
+                              .map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.kind === 'session'
+                                    ? a.title || a.name
+                                    : a.name}
+                                </option>
+                              ))}
+                          </select>
+                        )}
+                        <input
+                          className="field grow"
+                          placeholder={
+                            consultMode
+                              ? t('fabric.consultHint')
+                              : t('fabric.sendPlaceholder')
+                          }
+                          value={busText}
+                          onChange={(e) => setBusText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void onSend();
+                          }}
+                        />
+                        <button
+                          className="btn"
+                          disabled={busy}
+                          onClick={() => void onSend()}
+                        >
+                          {consultMode
+                            ? t('fabric.consultSend')
+                            : t('common.send')}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {layer === 'intent' && (
                   <div className="panel">
                     <p className="muted insp-empty-sm">{t('intent.hint')}</p>
+                    {!operatorMode && (
+                      <p className="muted insp-empty-sm">{t('dash.readOnly')}</p>
+                    )}
+                    {operatorMode && (
                     <div className="compose">
                       <input
                         className="field grow"
@@ -1294,12 +1641,12 @@ export default function App() {
                         </button>
                         <button
                           className="btn ghost"
-                          disabled={busy || !intentCaps.trim()}
+                          disabled={busy}
                           onClick={() => {
                             void (async () => {
                               try {
                                 const hit = await api.resolve({
-                                  capabilities: intentCaps,
+                                  capabilities: intentCaps.trim() || undefined,
                                   project: projectFilter || undefined,
                                 });
                                 setResolveHits(hit.hits);
@@ -1340,6 +1687,8 @@ export default function App() {
                                     n: res.delivered,
                                   })
                                 );
+                                const r = await api.intents();
+                                setIntents(r.intents);
                               } catch (e) {
                                 setError((e as Error).message);
                               } finally {
@@ -1350,8 +1699,47 @@ export default function App() {
                         >
                           {t('intent.deliver')}
                         </button>
+                        <button
+                          className="btn ghost"
+                          disabled={busy}
+                          title={t('intent.importHint')}
+                          onClick={() => {
+                            void (async () => {
+                              setBusy(true);
+                              try {
+                                const sample = [
+                                  JSON.stringify({
+                                    goal: 'Imported from UI example',
+                                    capabilities: ['mcp'],
+                                  }),
+                                  JSON.stringify({
+                                    goal: 'Second imported intent',
+                                    capabilities: ['code', 'cli'],
+                                  }),
+                                ].join('\n');
+                                const res = await api.importIntents({
+                                  jsonl: sample,
+                                });
+                                showToast(
+                                  t('toast.intentImported', {
+                                    n: res.imported,
+                                  })
+                                );
+                                const r = await api.intents();
+                                setIntents(r.intents);
+                              } catch (e) {
+                                setError((e as Error).message);
+                              } finally {
+                                setBusy(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {t('intent.import')}
+                        </button>
                       </div>
                     </div>
+                    )}
                     <div className="list">
                       {intents.length === 0 && (
                         <p className="muted">{t('intent.empty')}</p>
@@ -1406,6 +1794,10 @@ export default function App() {
                 {layer === 'plane' && (
                   <div className="panel">
                     <p className="muted insp-empty-sm">{t('plane.hint')}</p>
+                    {!operatorMode && (
+                      <p className="muted insp-empty-sm">{t('dash.readOnly')}</p>
+                    )}
+                    {operatorMode && (
                     <div className="compose">
                       <div className="row">
                         <select
@@ -1444,13 +1836,11 @@ export default function App() {
                                   text: planeText.trim(),
                                   intentId: activeIntentId || undefined,
                                   agentId: selectedId || undefined,
-                                  project: projectFilter || undefined,
+                                  project: selected?.project || undefined,
                                 });
                                 setPlaneText('');
                                 showToast(t('toast.planePosted'));
-                                const r = await api.plane({
-                                  project: projectFilter || undefined,
-                                });
+                                const r = await api.plane();
                                 setPlaneEntries(r.entries);
                               } catch (e) {
                                 setError((e as Error).message);
@@ -1464,6 +1854,7 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                    )}
                     <div className="list">
                       {planeEntries.length === 0 && (
                         <p className="muted">{t('plane.empty')}</p>

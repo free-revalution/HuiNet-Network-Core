@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "goal": "Review auth middleware for token expiry edge cases",
+  "constraints": [
+    "Do not change public API",
+    "Prefer existing test helpers"
+  ],
+  "successCriteria": [
+    "Failing cases covered by unit tests",
+    "Decision recorded on Shared Plane"
+  ],
+  "capabilities": ["code", "mcp"],
+  "project": "HuiNet",
+  "from": "example"
+}

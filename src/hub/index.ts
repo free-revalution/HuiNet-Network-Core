@@ -10,6 +10,7 @@ export * from './agent-card';
 export * from './intent-store';
 export * from './plane-store';
 export * from './resolve';
+export * from './demo-peers';
 export * from './net-bridge';
 export * from './terminal';
 export * from './LocalHub';

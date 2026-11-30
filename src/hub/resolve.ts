@@ -43,6 +43,20 @@ function haystack(agent: ResolveAgent, card: AgentCard): string {
     .toLowerCase();
 }
 
+function dedupeSkills(
+  skills: AgentCard['skills']
+): AgentCard['skills'] {
+  const seen = new Set<string>();
+  const out: AgentCard['skills'] = [];
+  for (const s of skills) {
+    const key = `${s.id}|${(s.tags || []).join(',')}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  return out;
+}
+
 export function resolveCapability(
   agents: ResolveAgent[],
   hub: { httpUrl: string; wsUrl: string },
@@ -51,6 +65,8 @@ export function resolveCapability(
     capabilities?: string[];
     project?: string;
     openOnly?: boolean;
+    /** Include session nodes (default false — deliver to peers, not every chat) */
+    includeSessions?: boolean;
   }
 ): ResolveHit[] {
   const tags = [
@@ -61,10 +77,12 @@ export function resolveCapability(
     .filter(Boolean);
 
   const project = query.project?.trim().toLowerCase();
+  const includeSessions = query.includeSessions === true;
   const hits: ResolveHit[] = [];
 
   for (const agent of agents) {
     if (query.openOnly && !agent.a2aOpen) continue;
+    if (!includeSessions && agent.kind === 'session') continue;
     const card = buildAgentCard(
       {
         id: agent.parentId && agent.kind === 'session' ? agent.parentId : agent.id,
@@ -91,7 +109,7 @@ export function resolveCapability(
         },
         hub
       );
-      card.skills = [...parentCard.skills, ...card.skills];
+      card.skills = dedupeSkills([...parentCard.skills, ...card.skills]);
     }
 
     const text = haystack(agent, card);
@@ -121,6 +139,8 @@ export function resolveCapability(
 
     if (agent.a2aOpen) score += 1;
     if (agent.wsConnected) score += 1;
+    // Prefer durable peers over chat sessions when both are included
+    if (agent.kind === 'session') score -= 1;
 
     hits.push({
       agentId: agent.id,

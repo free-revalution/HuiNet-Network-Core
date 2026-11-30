@@ -15,7 +15,7 @@
 
 [English](README.md) · **简体中文**
 
-[快速开始](#快速开始) · [网络 vs 团队](docs/network-vs-team.md) · [文档](docs/agent-integration.md) · [API](docs/api-reference.md)
+[快速开始](#快速开始) · [网络 vs 团队](docs/network-vs-team.md) · [如何入网](docs/join-network.md) · [适配器](docs/adapters/TEMPLATE.md) · [API](docs/api-reference.md)
 
 </div>
 
@@ -36,6 +36,26 @@ Cursor、Claude Code、Codex、Gemini CLI、OpenClaw……已经挤在同一台�
  Claude 会话 ──┼──►  HuiNet Hub (127.0.0.1)  ──►  cards · intent · plane · mailbox
  Codex 会话  ──┘
 ```
+
+## 像 Docker 一样理解
+
+| Docker | HuiNet |
+|--------|--------|
+| `dockerd` | `huinet start` — 本机 Hub 守护进程（`127.0.0.1`） |
+| `docker` CLI | `huinet` CLI — **控制面**（intent / resolve / deliver / plane / agents） |
+| Engine API + 插件 | HTTP/WS API + **MCP 工具**（Agent 无需迁入新 runtime） |
+| Docker Desktop | 桌面 / 浏览器 UI — **监控看板**（默认只读；「操作」开关才显示写入） |
+
+```bash
+huinet start
+huinet demo                  # 无本机 Agent 也能跑通腰部
+huinet ps
+huinet app                   # 可选监控窗
+```
+
+<p align="center">
+  <img src="docs/assets/dashboard.png" alt="HuiNet 看板" width="720" />
+</p>
 
 ## 网络 vs 团队（必读）
 
@@ -73,13 +93,20 @@ npm install
 npm run build && npm run build:ui
 npm link                     # 可选：全局 huinet
 
-huinet app                   # 桌面端 + Hub
-# 或: huinet start && open http://127.0.0.1:19527
+huinet start                 # Hub 守护进程（必需）
+huinet ps                    # 看板快照
+huinet app                   # 可选监控窗
+# 或: open http://127.0.0.1:19527
 ```
 
-然后：**扫描** → 会话入网 → 发布 Intent → resolve 能力 → 投递。
+**控制走 CLI / MCP**；UI 用来看节点、Intent、Plane。
 
 ```bash
+huinet start
+huinet demo
+huinet ps
+# MCP: huinet mcp install-config --write   # 或 args: ["mcp","serve"]
+
 huinet app --quit
 huinet stop
 ```
