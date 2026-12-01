@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="360" viewBox="0 0 880 360" role="img" aria-label="HuiNet local topology">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141820"/>
+      <stop offset="100%" stop-color="#0e1218"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c8bf5"/>
+      <stop offset="100%" stop-color="#2f5fc4"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="880" height="360" rx="20" fill="url(#bg)"/>
+  <text x="40" y="42" fill="#9ec1ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" letter-spacing="0.08em">LOCAL FABRIC · 127.0.0.1</text>
+  <text x="40" y="68" fill="#e8e8e8" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600">See who is on-net  edges are real traffic</text>
+
+  <!-- edges -->
+  <g stroke-linecap="round" fill="none">
+    <path d="M440 190 L220 120" stroke="#4c8bf5" stroke-width="2.5" opacity="0.85"/>
+    <path d="M440 190 L300 280" stroke="#7eb0ff" stroke-width="2" opacity="0.7"/>
+    <path d="M440 190 L620 110" stroke="#4c8bf5" stroke-width="2.5" opacity="0.85"/>
+    <path d="M440 190 L660 270" stroke="#a8c8ff" stroke-width="2" opacity="0.65"/>
+    <path d="M220 120 L620 110" stroke="#4c8bf5" stroke-width="1.5" stroke-dasharray="5 6" opacity="0.35"/>
+  </g>
+
+  <!-- hub -->
+  <circle cx="440" cy="190" r="38" fill="url(#hub)" filter="url(#glow)"/>
+  <text x="440" y="186" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Hub</text>
+  <text x="440" y="204" text-anchor="middle" fill="#d7e6ff" font-family="ui-monospace, monospace" font-size="10">:19527</text>
+
+  <!-- peers -->
+  <g>
+    <circle cx="220" cy="120" r="28" fill="#1c2430" stroke="#7eb0ff" stroke-width="2"/>
+    <text x="220" y="116" text-anchor="middle" fill="#e8e8e8" font-family="system-ui, sans-serif" font-size="12" font-weight="600">Cursor</text>
+    <text x="220" y="132" text-anchor="middle" fill="#8aa0b8" font-family="ui-monospace, monospace" font-size="9">session</text>
+  </g>
+  <g>
+    <circle cx="300" cy="280" r="28" fill="#1c2430" stroke="#7eb0ff" stroke-width="2"/>
+    <text x="300" y="276" text-anchor="middle" fill="#e8e8e8" font-family="system-ui, sans-serif" font-size="12" font-weight="600">Claude</text>
+    <text x="300" y="292" text-anchor="middle" fill="#8aa0b8" font-family="ui-monospace, monospace" font-size="9">session</text>
+  </g>
+  <g>
+    <circle cx="620" cy="110" r="28" fill="#1c2430" stroke="#7eb0ff" stroke-width="2"/>
+    <text x="620" y="106" text-anchor="middle" fill="#e8e8e8" font-family="system-ui, sans-serif" font-size="12" font-weight="600">Codex</text>
+    <text x="620" y="122" text-anchor="middle" fill="#8aa0b8" font-family="ui-monospace, monospace" font-size="9">runtime</text>
+  </g>
+  <g>
+    <circle cx="660" cy="270" r="28" fill="#1c2430" stroke="#7eb0ff" stroke-width="2"/>
+    <text x="660" y="266" text-anchor="middle" fill="#e8e8e8" font-family="system-ui, sans-serif" font-size="12" font-weight="600">Demo</text>
+    <text x="660" y="282" text-anchor="middle" fill="#8aa0b8" font-family="ui-monospace, monospace" font-size="9">peer</text>
+  </g>
+
+  <text x="40" y="330" fill="#7a8a9a" font-family="system-ui, sans-serif" font-size="12">Topology is readable first  then you deliver.</text>
+</svg>

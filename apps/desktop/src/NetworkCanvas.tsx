@@ -16,7 +16,6 @@ type Props = {
   messages: BusMessage[];
   tokenTotals: Record<string, number>;
   tokenSum: number;
-  memoryCount: number;
   openCount: number;
   t: TFunction;
   onSelect: (id: string) => void;
@@ -156,7 +155,6 @@ export function NetworkCanvas({
   messages,
   tokenTotals,
   tokenSum,
-  memoryCount,
   openCount,
   t,
   onSelect,
@@ -354,7 +352,6 @@ export function NetworkCanvas({
           total: agents.length,
           links: peerLinks.length,
           tokens: tokLabel,
-          mem: memoryCount,
         })}
       </div>
       <div
@@ -536,7 +533,7 @@ export function NetworkCanvas({
         <div className="fabric-empty">{t('fabric.empty')}</div>
       )}
       {agents.length > 0 && peerLinks.length === 0 && (
-        <div className="fabric-empty soft">{t('fabric.emptySoft')}</div>
+        <div className="fabric-empty soft">{t('fabric.empty')}</div>
       )}
     </div>
   );

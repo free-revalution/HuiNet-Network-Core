@@ -45,7 +45,7 @@ describe('tasks', () => {
       title: 'Fix lint',
       description: 'run eslint',
     });
-    expect(task.status).toBe('pending');
+    expect(task.status).toBe('submitted');
     expect(board.summary().open).toBe(1);
     const done = board.complete(task.id, { ok: true });
     expect(done.status).toBe('completed');

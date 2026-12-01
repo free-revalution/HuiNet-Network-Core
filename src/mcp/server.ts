@@ -450,6 +450,25 @@ const TOOLS = [
     },
   },
   {
+    name: 'traffic_report',
+    description:
+      'Network traffic ledger: unicast/fanout/broadcast hops and induced token estimates',
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'number' } },
+    },
+  },
+  {
+    name: 'lastmile_paths',
+    description:
+      'Paths for last-mile drops (~/.huinet/lastmile/<agentId>) after network deliver',
+    inputSchema: {
+      type: 'object',
+      properties: { agentId: { type: 'string' } },
+      required: ['agentId'],
+    },
+  },
+  {
     name: 'context_related',
     description:
       '1-hop related memories via [[wikilinks]], backlinks, project, and tags',
@@ -483,16 +502,25 @@ async function callTool(
         );
       }
       return hubFetch('/api/card');
-    case 'send_message':
-      return hubFetch('/api/bus/send', {
+    case 'send_message': {
+      // Route through /api/deliver so last-mile + traffic ledger stay consistent
+      const rawTo = String(args.to || '');
+      const to = rawTo.includes(',')
+        ? rawTo
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : rawTo;
+      return hubFetch('/api/deliver', {
         method: 'POST',
         body: {
-          to: args.to,
+          to,
+          text: String(args.message || ''),
           from: args.from || 'mcp-client',
           type: 'chat',
-          payload: { text: args.message },
         },
       });
+    }
     case 'inbox_check':
       return hubFetch(
         `/api/mailbox?agentId=${encodeURIComponent(String(args.agentId))}${
@@ -580,16 +608,24 @@ async function callTool(
           body: args.body,
         },
       });
-    case 'ask_agent':
-      return hubFetch('/api/bus/send', {
+    case 'ask_agent': {
+      const rawTo = String(args.to || '');
+      const to = rawTo.includes(',')
+        ? rawTo
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : rawTo;
+      return hubFetch('/api/deliver', {
         method: 'POST',
         body: {
-          to: args.to,
+          to,
+          text: String(args.message || ''),
           from: args.from || 'mcp-client',
           type: 'chat',
-          payload: { text: args.message },
         },
       });
+    }
     case 'consult_agents':
       return hubFetch('/api/bus/consult', {
         method: 'POST',
@@ -662,6 +698,14 @@ async function callTool(
           project: args.project,
         },
       });
+    case 'traffic_report': {
+      const limit = args.limit != null ? Number(args.limit) : 40;
+      return hubFetch(`/api/traffic?limit=${Number.isFinite(limit) ? limit : 40}`);
+    }
+    case 'lastmile_paths':
+      return hubFetch(
+        `/api/lastmile?agentId=${encodeURIComponent(String(args.agentId))}`
+      );
     case 'context_related':
       return hubFetch(
         `/api/context/${encodeURIComponent(String(args.memoryId))}/related`

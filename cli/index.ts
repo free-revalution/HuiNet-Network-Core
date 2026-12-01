@@ -31,7 +31,7 @@ const program = new Command();
 program
   .name('huinet')
   .description(
-    'HuiNet Local Agent Network — hub daemon + CLI/MCP control plane (desktop is a monitor)'
+    'HuiNet Local A2A Network — hub daemon + CLI/MCP control plane (desktop observes)'
   )
   .version('2.0.0');
 
@@ -371,21 +371,36 @@ bus
 
 bus
   .command('send <to>')
-  .description('Send a message to an agent (or * to broadcast)')
+  .description(
+    'Send via network deliver (last-mile + traffic); comma-separated for fanout'
+  )
   .requiredOption('--message <text>', 'Message text')
   .option('--from <id>', 'Sender id', 'cli')
   .action(async (to: string, options) => {
     await ensureHub();
-    const msg = await httpJson('/api/bus/send', {
+    const targets = to.includes(',')
+      ? to
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : to;
+    const result = await httpJson<{
+      ok: boolean;
+      delivered: number;
+      peers: string[];
+      topology?: string;
+    }>('/api/deliver', {
       method: 'POST',
       body: {
-        to,
+        to: targets,
         from: options.from,
+        text: options.message,
         type: 'chat',
-        payload: { text: options.message },
       },
     });
-    console.log('✓ Sent', (msg as { id: string }).id);
+    console.log(
+      `✓ Delivered ${result.delivered} · ${result.topology || 'unicast'} → ${(result.peers || []).join(', ')}`
+    );
   });
 
 bus
@@ -700,9 +715,69 @@ planeCmd
     console.log('✓ Plane', entry.kind, entry.id);
   });
 
+const trafficCmd = program
+  .command('traffic')
+  .description('Network traffic ledger — topology hops ↔ induced tokens');
+
+trafficCmd
+  .command('report')
+  .description('Show traffic by topology (unicast / fanout / broadcast)')
+  .option('--limit <n>', 'Recent events', '20')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const limit = Number(options.limit || 20) || 20;
+    const data = await httpJson<{
+      totals: { events: number; hops: number; bytes: number; tokens: number };
+      byTopology: Array<{
+        topology: string;
+        events: number;
+        hops: number;
+        tokens: number;
+        bytes: number;
+        tokensPerEvent: number;
+      }>;
+      relativeToUnicast: Record<string, number | null>;
+      recent: Array<{
+        topology: string;
+        from: string;
+        to: string | string[];
+        tokens: number;
+        hops: number;
+      }>;
+    }>(`/api/traffic?limit=${limit}`);
+    if (options.json) {
+      console.log(JSON.stringify(data, null, 2));
+      return;
+    }
+    console.log('\nHuiNet traffic report\n');
+    console.log(
+      `  Totals  ${data.totals.events} hops · ${data.totals.tokens} tok · ${data.totals.bytes} B`
+    );
+    console.log('  By topology');
+    for (const b of data.byTopology) {
+      const rel = data.relativeToUnicast[b.topology];
+      const relTxt =
+        rel == null ? '' : ` · ×${rel.toFixed(2)} vs unicast tok/event`;
+      console.log(
+        `    ${b.topology.padEnd(10)} events=${b.events} hops=${b.hops} tokens=${b.tokens}${relTxt}`
+      );
+    }
+    if (data.recent.length) {
+      console.log('\n  Recent');
+      for (const e of data.recent.slice(0, 8)) {
+        const to = Array.isArray(e.to) ? e.to.join(',') : e.to;
+        console.log(
+          `    [${e.topology}] ${e.from} → ${to}  ${e.tokens}t  hops=${e.hops}`
+        );
+      }
+    }
+    console.log('');
+  });
+
 program
   .command('ps')
-  .description('Dashboard snapshot (docker ps–style): hub + peers + waist')
+  .description('Network snapshot: hub + peers + waist counters')
   .option('--json', 'Raw JSON')
   .action(async (options) => {
     await ensureHub();
@@ -1088,6 +1163,242 @@ async function ensureHub(): Promise<void> {
     process.exit(1);
   }
 }
+
+// =============================================================================
+// Network waist (preferred grouping — top-level commands kept for compat)
+// =============================================================================
+const network = program
+  .command('network')
+  .description(
+    'Local A2A network waist — demo · peers · traffic · deliver (aliases of top-level cmds)'
+  );
+
+network
+  .command('demo')
+  .description('Alias of `huinet demo` — seed → intent → resolve → deliver → plane')
+  .option('--no-seed', 'Skip seeding synthetic demo peers')
+  .option('--json', 'Print final status as JSON')
+  .action(async (options) => {
+    // Same cold-start walk as top-level `huinet demo`
+    await ensureHub();
+    if (options.seed !== false) {
+      const seeded = await httpJson<{ seeded: number }>('/api/demo/seed', {
+        method: 'POST',
+        body: { open: true },
+      });
+      console.log(`✓ Seeded ${seeded.seeded} demo peers`);
+    }
+    const intent = await httpJson<{ id: string }>('/api/intent', {
+      method: 'POST',
+      body: {
+        goal: 'Show HN: confirm local Agent Network waist',
+        capabilities: ['mcp', 'code'],
+        successCriteria: ['resolve hits demo peers', 'plane decision posted'],
+        from: 'show-hn-demo',
+      },
+    });
+    console.log(`✓ Intent ${intent.id}`);
+    const hits = await httpJson<{
+      hits: Array<{ agentId: string; name: string; score: number }>;
+    }>('/api/resolve?capabilities=mcp,code');
+    if (!hits.hits.length) {
+      console.error('✗ No resolve hits — try: huinet network demo');
+      process.exit(2);
+    }
+    console.log(
+      `✓ Resolve ${hits.hits.length} → ${hits.hits
+        .slice(0, 3)
+        .map((h) => h.name)
+        .join(' | ')}`
+    );
+    const to = hits.hits.slice(0, 3).map((h) => h.agentId);
+    const delivered = await httpJson<{ delivered: number }>('/api/deliver', {
+      method: 'POST',
+      body: {
+        to,
+        text: 'Show HN demo deliver',
+        intentId: intent.id,
+        from: 'show-hn-demo',
+      },
+    });
+    console.log(`✓ Delivered to ${delivered.delivered} peer(s)`);
+    const plane = await httpJson<{ id: string; kind: string }>('/api/plane', {
+      method: 'POST',
+      body: {
+        kind: 'decision',
+        text: 'Show HN demo: network waist OK',
+        intentId: intent.id,
+        agentId: 'show-hn-demo',
+      },
+    });
+    console.log(`✓ Plane ${plane.kind} ${plane.id}`);
+    if (options.json) {
+      console.log(
+        JSON.stringify({ intent, hits: hits.hits, delivered, plane }, null, 2)
+      );
+    } else {
+      console.log('\nNext: huinet network ps · huinet network traffic\n');
+    }
+  });
+
+network
+  .command('ps')
+  .description('Alias of `huinet ps` — hub + peers + waist counters')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const [status, agents, intents, plane] = await Promise.all([
+      httpJson<Record<string, unknown>>('/api/status'),
+      httpJson<{
+        agents: Array<{
+          id: string;
+          name: string;
+          a2aOpen?: boolean;
+          presence?: string;
+        }>;
+      }>('/api/agents'),
+      httpJson<{ intents: unknown[] }>('/api/intent'),
+      httpJson<{ entries: unknown[] }>('/api/plane'),
+    ]);
+    const open = agents.agents.filter((a) => a.a2aOpen);
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            status,
+            peers: open,
+            intentCount: intents.intents.length,
+            planeCount: plane.entries.length,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    console.log('\nHuiNet network\n');
+    console.log(`  Hub     running  pid ${status.pid}  ${status.httpUrl}`);
+    console.log(
+      `  Peers   ${status.openPeers ?? open.length} open / ${status.inventoryCount ?? agents.agents.length} inventory`
+    );
+    console.log(
+      `  Waist   ${intents.intents.length} intents · ${plane.entries.length} plane`
+    );
+    if (open.length) {
+      console.log('\n  Open peers');
+      for (const a of open.slice(0, 24)) {
+        console.log(`    ● ${a.name} (${a.id})`);
+      }
+    }
+    console.log('');
+  });
+
+network
+  .command('traffic')
+  .description('Alias of `huinet traffic report`')
+  .option('--limit <n>', 'Recent events', '20')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const limit = Number(options.limit || 20) || 20;
+    const data = await httpJson<{
+      totals: { events: number; hops: number; bytes: number; tokens: number };
+      byTopology: Array<{
+        topology: string;
+        events: number;
+        hops: number;
+        tokens: number;
+      }>;
+      relativeToUnicast: Record<string, number | null>;
+      recent: Array<{
+        topology: string;
+        from: string;
+        to: string | string[];
+        tokens: number;
+        hops: number;
+      }>;
+    }>(`/api/traffic?limit=${limit}`);
+    if (options.json) {
+      console.log(JSON.stringify(data, null, 2));
+      return;
+    }
+    console.log('\nHuiNet traffic report\n');
+    console.log(
+      `  Totals  ${data.totals.events} hops · ${data.totals.tokens} tok · ${data.totals.bytes} B`
+    );
+    for (const b of data.byTopology) {
+      const rel = data.relativeToUnicast[b.topology];
+      const relTxt =
+        rel == null ? '' : ` · ×${rel.toFixed(2)} vs unicast`;
+      console.log(
+        `    ${b.topology.padEnd(10)} events=${b.events} hops=${b.hops} tokens=${b.tokens}${relTxt}`
+      );
+    }
+    console.log('');
+  });
+
+network
+  .command('deliver')
+  .description('Deliver text to peers (last-mile + traffic)')
+  .requiredOption('--to <ids>', 'Peer id(s), comma-separated')
+  .requiredOption('--text <text>', 'Message text')
+  .option('--from <id>', 'Sender id', 'cli')
+  .option('--intent <id>', 'IntentDoc id')
+  .action(async (options) => {
+    await ensureHub();
+    const to = String(options.to)
+      .split(',')
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+    const result = await httpJson<{
+      ok: boolean;
+      delivered: number;
+      topology?: string;
+      peers: string[];
+    }>('/api/deliver', {
+      method: 'POST',
+      body: {
+        to,
+        text: options.text,
+        from: options.from,
+        intentId: options.intent,
+      },
+    });
+    console.log(
+      `✓ Delivered ${result.delivered} · ${result.topology || 'unicast'} → ${(result.peers || []).join(', ')}`
+    );
+  });
+
+network
+  .command('peers')
+  .description('List peers on the local network (a2a open)')
+  .option('--all', 'Include discovered but not joined')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const data = await httpJson<{
+      agents: Array<{
+        id: string;
+        name: string;
+        a2aOpen?: boolean;
+        presence?: string;
+        kind?: string;
+      }>;
+    }>('/api/agents');
+    const list = options.all
+      ? data.agents
+      : data.agents.filter((a) => a.a2aOpen);
+    if (options.json) {
+      console.log(JSON.stringify(list, null, 2));
+      return;
+    }
+    console.log(`\nHuiNet peers (${list.length}${options.all ? '' : ' on network'})\n`);
+    for (const a of list) {
+      const mark = a.a2aOpen ? '●' : '○';
+      console.log(`  ${mark} ${a.name}  ${a.id}  ${a.presence || ''}`);
+    }
+    console.log('');
+  });
 
 program.action(() => {
   program.outputHelp();

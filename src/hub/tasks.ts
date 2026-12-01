@@ -5,13 +5,44 @@
 import * as fs from 'fs';
 import type { HuiNetPaths } from '../paths';
 
+/**
+ * Local task status. Prefer A2A-aligned names; legacy aliases still accepted.
+ * A2A: submitted | working | input-required | completed | canceled | failed | rejected
+ */
 export type TaskStatus =
-  | 'pending'
-  | 'accepted'
-  | 'running'
+  | 'submitted'
+  | 'working'
+  | 'input-required'
   | 'completed'
+  | 'canceled'
   | 'failed'
+  | 'rejected'
+  /** @deprecated use submitted */
+  | 'pending'
+  /** @deprecated use working */
+  | 'accepted'
+  /** @deprecated use working */
+  | 'running'
+  /** @deprecated use canceled */
   | 'cancelled';
+
+const LEGACY_STATUS: Record<string, TaskStatus> = {
+  pending: 'submitted',
+  accepted: 'working',
+  running: 'working',
+  cancelled: 'canceled',
+};
+
+export function normalizeTaskStatus(status: string): TaskStatus {
+  const s = status.trim().toLowerCase();
+  if (LEGACY_STATUS[s]) return LEGACY_STATUS[s];
+  return s as TaskStatus;
+}
+
+export function isOpenTaskStatus(status: TaskStatus): boolean {
+  const n = normalizeTaskStatus(status);
+  return n === 'submitted' || n === 'working' || n === 'input-required';
+}
 
 export interface FabricTask {
   id: string;
@@ -75,7 +106,7 @@ export class TaskBoard {
       to: input.to,
       title: input.title,
       description: input.description,
-      status: 'pending',
+      status: 'submitted',
       messageId: input.messageId,
       createdAt: now,
       updatedAt: now,
@@ -105,7 +136,13 @@ export class TaskBoard {
     return load(this.paths)
       .tasks.filter((t) => (filter?.to ? t.to === filter.to : true))
       .filter((t) => (filter?.from ? t.from === filter.from : true))
-      .filter((t) => (statuses ? statuses.includes(t.status) : true))
+      .filter((t) =>
+        statuses
+          ? statuses.some(
+              (s) => normalizeTaskStatus(s) === normalizeTaskStatus(t.status)
+            )
+          : true
+      )
       .slice(0, filter?.limit ?? 50);
   }
 
@@ -118,16 +155,20 @@ export class TaskBoard {
     const state = load(this.paths);
     const task = state.tasks.find((t) => t.id === id);
     if (!task) throw new Error(`Task not found: ${id}`);
-    if (patch.status !== undefined) task.status = patch.status;
+    if (patch.status !== undefined) {
+      task.status = normalizeTaskStatus(patch.status);
+    }
     if (patch.result !== undefined) task.result = patch.result;
     if (patch.error !== undefined) task.error = patch.error;
     if (patch.title !== undefined) task.title = patch.title;
     if (patch.description !== undefined) task.description = patch.description;
     task.updatedAt = Date.now();
+    const st = patch.status ? normalizeTaskStatus(patch.status) : undefined;
     if (
-      patch.status === 'completed' ||
-      patch.status === 'failed' ||
-      patch.status === 'cancelled'
+      st === 'completed' ||
+      st === 'failed' ||
+      st === 'canceled' ||
+      st === 'rejected'
     ) {
       task.completedAt = task.updatedAt;
     }
@@ -146,9 +187,7 @@ export class TaskBoard {
   summary(): { open: number; completed: number; failed: number } {
     const tasks = load(this.paths).tasks;
     return {
-      open: tasks.filter((t) =>
-        ['pending', 'accepted', 'running'].includes(t.status)
-      ).length,
+      open: tasks.filter((t) => isOpenTaskStatus(t.status)).length,
       completed: tasks.filter((t) => t.status === 'completed').length,
       failed: tasks.filter((t) => t.status === 'failed').length,
     };

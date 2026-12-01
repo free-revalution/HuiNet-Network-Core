@@ -19,8 +19,15 @@ export interface AgentCard {
   description: string;
   version?: string;
   url: string;
+  /** HuiNet local network protocol id */
   protocol: 'huinet-local-a2a';
+  /** Soft alignment with Google A2A Agent Card protocolVersion */
+  protocolVersion: string;
+  /** Declares compatibility target (not a full A2A wire implementation) */
+  a2aCompatible: boolean;
   preferredTransport: 'ws' | 'mcp' | 'http';
+  defaultInputModes: string[];
+  defaultOutputModes: string[];
   skills: Array<{
     id: string;
     name: string;
@@ -32,6 +39,7 @@ export interface AgentCard {
     pushNotifications: boolean;
     mailbox: boolean;
     tasks: boolean;
+    lastMile: boolean;
   };
   provider: {
     organization: string;
@@ -133,11 +141,15 @@ export function buildAgentCard(
 
   return {
     name: agent.name,
-    description: `${agent.name} on the HuiNet local Agent Network (${agent.presence})`,
+    description: `${agent.name} on the HuiNet local A2A network plane (${agent.presence})`,
     version: agent.version,
     url: hub.httpUrl,
     protocol: 'huinet-local-a2a',
+    protocolVersion: '0.2.0',
+    a2aCompatible: true,
     preferredTransport: preferred,
+    defaultInputModes: ['text/plain', 'application/json'],
+    defaultOutputModes: ['text/plain', 'application/json'],
     skills:
       skills.length > 0
         ? skills
@@ -154,6 +166,7 @@ export function buildAgentCard(
       pushNotifications: Boolean(agent.wsConnected),
       mailbox: true,
       tasks: true,
+      lastMile: true,
     },
     provider: {
       organization: 'HuiNet Local Hub',
@@ -174,6 +187,10 @@ export function assertAgentCardShape(card: AgentCard): string[] {
   if (!card.url) errors.push('url required');
   if (!card.agentId) errors.push('agentId required');
   if (!card.protocol) errors.push('protocol required');
+  if (!card.protocolVersion) errors.push('protocolVersion required');
+  if (!Array.isArray(card.defaultInputModes) || !card.defaultInputModes.length) {
+    errors.push('defaultInputModes required');
+  }
   if (!Array.isArray(card.skills) || card.skills.length === 0) {
     errors.push('skills[] required');
   } else {
@@ -183,6 +200,9 @@ export function assertAgentCardShape(card: AgentCard): string[] {
   }
   if (!card.capabilities || typeof card.capabilities.mailbox !== 'boolean') {
     errors.push('capabilities.mailbox required');
+  }
+  if (card.capabilities && typeof card.capabilities.lastMile !== 'boolean') {
+    errors.push('capabilities.lastMile required');
   }
   if (!card.preferredTransport) errors.push('preferredTransport required');
   return errors;
@@ -197,19 +217,27 @@ export function buildHubCard(hub: {
   return {
     name: 'HuiNet Local Hub',
     description:
-      'Same-machine Agent Network — discovery, intent, delivery, shared plane',
+      'Local A2A network runtime — discovery, intent routing, delivery, traffic ledger, shared plane (MCP is the access adapter, not the network)',
     url: hub.httpUrl,
     documentationUrl: `${hub.httpUrl}/`,
     protocol: 'huinet-local-a2a',
-    version: '2.3.0',
+    protocolVersion: '0.2.0',
+    a2aCompatible: true,
+    version: '2.4.0',
     preferredTransport: 'ws',
+    defaultInputModes: ['text/plain', 'application/json'],
+    defaultOutputModes: ['text/plain', 'application/json'],
     additionalInterfaces: [
       { url: hub.wsUrl, transport: 'websocket-jsonrpc' },
       { url: `${hub.httpUrl}/api`, transport: 'http' },
-      { url: 'stdio', transport: 'mcp' },
+      { url: 'stdio', transport: 'mcp', role: 'access-adapter' },
       {
         url: `${hub.httpUrl}/.well-known/agent-descriptions`,
         transport: 'anp-discovery',
+      },
+      {
+        url: `${hub.httpUrl}/.well-known/huinet/agents`,
+        transport: 'directory',
       },
     ],
     skills: [
@@ -217,26 +245,44 @@ export function buildHubCard(hub: {
         id: 'discover',
         name: 'Agent discovery',
         description: 'Scan and list local AI agents',
+        tags: ['anp', 'a2a'],
       },
       {
         id: 'intent',
         name: 'IntentDocs',
         description: 'Publish and circulate task intent objects',
+        tags: ['a2a'],
       },
       {
         id: 'mailbox',
         name: 'Mailbox',
         description: 'Durable per-agent inbox for MCP clients',
+        tags: ['delivery'],
+      },
+      {
+        id: 'lastmile',
+        name: 'Last-mile drop',
+        description:
+          'Land messages in ~/.huinet/lastmile and project .huinet/ for harness visibility',
+        tags: ['delivery'],
+      },
+      {
+        id: 'traffic',
+        name: 'Traffic ledger',
+        description: 'Topology-class hops and induced token estimates',
+        tags: ['network'],
       },
       {
         id: 'plane',
         name: 'Shared Plane',
         description: 'Claims, evidence, and decisions across peers',
+        tags: ['cognition'],
       },
       {
         id: 'context',
         name: 'Shared context',
         description: 'Import, search, pin, and migrate local memory',
+        tags: ['cognition'],
       },
     ],
     peers: open.map((a) => ({

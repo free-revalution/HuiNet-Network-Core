@@ -79,10 +79,14 @@ Recent bus messages.
 | POST | `/api/intent/import` | Import intents JSON array or `jsonl` string |
 | POST | `/api/intent/:id/status` | Update intent status |
 | GET | `/api/resolve?capability=` | Capability → candidate agents (`sessions=1` to include chat sessions; default peers only) |
-| POST | `/api/deliver` | Deliver text to peers (+ mailbox) |
+| POST | `/api/deliver` | Unified deliver: bus + mailbox + last-mile; `to` string\|string[]; multi-peer → fanout traffic |
 | GET/POST | `/api/plane` | Shared Plane list / post |
 | GET | `/api/status` | Hub dashboard counters (`openPeers`, `intentCount`, `planeCount`, …) |
 | POST | `/api/demo/seed` | Seed synthetic demo peers (cold-start / Show HN; survives scan merge) |
+| GET | `/api/traffic?limit=` | Traffic ledger by topology (`unicast` / `fanout` / `broadcast`) ↔ tokens |
+| GET | `/api/lastmile?agentId=` | Last-mile drop paths (`WAKE.md`, `inbox.jsonl`) |
+| POST | `/api/agents/connect-all` | Join all discovered peers (A2A open + MCP wire where possible) |
+| GET | `/api/doctor` | Local hub readiness checks |
 
 
 Examples: [intentdoc.v1.json](./examples/intentdoc.v1.json), [intents.example.jsonl](./examples/intents.example.jsonl)  

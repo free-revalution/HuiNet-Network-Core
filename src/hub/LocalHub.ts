@@ -15,12 +15,12 @@ import {
   type HubConfig,
   type HuiNetPaths,
 } from '../paths';
+import { createAgentScanner, type AgentScanner } from '../inventory';
 import {
-  createAgentScanner,
-  readTranscript,
-  type AgentScanner,
-} from '../inventory';
-import { createContextStore, importSessions, type ContextStore } from '../context';
+  createContextStore,
+  importSessions,
+  type ContextStore,
+} from '../context';
 import {
   agentIdToMcpTarget,
   buildMcpSnippet,
@@ -40,13 +40,8 @@ import { HubRPC, A2AMethod, type JSONRPCRequest } from './rpc';
 import { createMailbox, type Mailbox } from './mailbox';
 import { createTaskBoard, type TaskBoard } from './tasks';
 import { createFabricBrief, type FabricBriefStore } from './brief';
-import { buildFabricCanvas } from './json-canvas';
-import { buildAgentCard, buildHubCard } from './agent-card';
-import {
-  createIntentStore,
-  INTENT_SCHEMA,
-  type IntentStore,
-} from './intent-store';
+import { buildAgentCard } from './agent-card';
+import { createIntentStore, type IntentStore } from './intent-store';
 import { createPlaneStore, type PlaneStore } from './plane-store';
 import {
   buildDemoPeers,
@@ -55,10 +50,18 @@ import {
   mergeInventoryWithDemo,
   saveDemoPeers,
 } from './demo-peers';
-import { resolveCapability } from './resolve';
-import { netFetch } from './net-bridge';
-import { runTerminal } from './terminal';
-import { linksOf } from '../context/links';
+import { createTrafficLedger, type TrafficLedger } from './traffic';
+import { deliverLastMile } from './lastmile';
+import { deliverNetwork, type DeliverInput } from './deliver';
+import {
+  tryAgentRoutes,
+  tryBusRoutes,
+  tryContextRoutes,
+  tryFabricRoutes,
+  tryOpsRoutes,
+  tryWaistRoutes,
+  type HubHttpHost,
+} from './http';
 
 export interface EnrichedAgent {
   id: string;
@@ -120,6 +123,7 @@ export class LocalHub extends EventEmitter {
   private brief: FabricBriefStore;
   private intents: IntentStore;
   private plane: PlaneStore;
+  private traffic: TrafficLedger;
   private httpServer: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private wsClients = new Map<string, WebSocket>();
@@ -142,10 +146,13 @@ export class LocalHub extends EventEmitter {
     this.brief = createFabricBrief(this.paths, this.context);
     this.intents = createIntentStore(this.paths);
     this.plane = createPlaneStore(this.paths);
+    this.traffic = createTrafficLedger(this.paths);
 
     this.bus.on('message', (msg: BusMessage) => {
       this.depositMailbox(msg);
       this.fanoutBusMessage(msg);
+      this.traffic.recordBusMessage(msg);
+      this.runLastMile(msg);
       this.emit('busMessage', msg);
     });
   }
@@ -364,7 +371,7 @@ export class LocalHub extends EventEmitter {
     });
   }
 
-  private hubUrls(): { httpUrl: string; wsUrl: string } {
+  hubUrls(): { httpUrl: string; wsUrl: string } {
     return {
       httpUrl: `http://${this.config.host}:${this.config.httpPort}`,
       wsUrl: `ws://${this.config.host}:${this.config.wsPort}`,
@@ -402,6 +409,50 @@ export class LocalHub extends EventEmitter {
     res.end(JSON.stringify(body));
   }
 
+  /** Shared deliver entry used by HTTP waist router + tests. */
+  deliver(body: DeliverInput) {
+    return deliverNetwork(
+      {
+        paths: this.paths,
+        bus: this.bus,
+        traffic: this.traffic,
+        intents: this.intents,
+      },
+      body
+    );
+  }
+
+  private httpHost(): HubHttpHost {
+    return {
+      paths: this.paths,
+      config: this.config,
+      token: this.token,
+      bus: this.bus,
+      mailbox: this.mailbox,
+      tasks: this.tasks,
+      brief: this.brief,
+      intents: this.intents,
+      plane: this.plane,
+      traffic: this.traffic,
+      context: this.context,
+      directory: this.directory,
+      json: (res, status, body) => this.json(res, status, body),
+      readBody: (req) => this.readBody(req),
+      getStatus: () => this.getStatus(),
+      enrichAgents: () => this.enrichAgents(),
+      refreshInventory: () => this.refreshInventory(),
+      seedDemoPeers: (o) => this.seedDemoPeers(o),
+      connectAllSupported: () => this.connectAllSupported(),
+      disconnectAll: () => this.disconnectAll(),
+      hubUrls: () => this.hubUrls(),
+      deliverNetwork: (body) => this.deliver(body),
+      buildMcpConfigSnippet: () => this.buildMcpConfigSnippet(),
+      runDoctor: () => this.runDoctor(),
+      findUiRoot: () => this.findUiRoot(),
+      findUiIndex: () => this.findUiIndex(),
+    };
+  }
+
   private async handleHttp(
     req: http.IncomingMessage,
     res: http.ServerResponse
@@ -427,874 +478,33 @@ export class LocalHub extends EventEmitter {
         return;
       }
 
-      // Cold-start / Show HN: synthetic peers that survive scan merges
-      if (p === '/api/demo/seed' && req.method === 'POST') {
-        let open = true;
-        try {
-          const raw = await this.readBody(req);
-          if (raw.trim()) {
-            const body = JSON.parse(raw) as { open?: boolean };
-            if (body.open === false) open = false;
-          }
-        } catch {
-          // empty body is fine
-        }
-        const result = this.seedDemoPeers({ open });
-        this.json(res, 200, result);
+      const host = this.httpHost();
+
+      // Network waist (intent / resolve / deliver / traffic / last-mile / discovery)
+      if (await tryWaistRoutes(host, req, res, url, p)) {
         return;
       }
 
-      if (p === '/api/agents' && req.method === 'GET') {
-        this.json(res, 200, { agents: this.enrichAgents() });
+      // Agents inventory / A2A join
+      if (await tryAgentRoutes(host, req, res, url, p)) {
         return;
       }
 
-      if (p === '/api/agents/scan' && req.method === 'POST') {
-        await this.refreshInventory();
-        this.json(res, 200, { agents: this.enrichAgents() });
+      // Bus / mailbox / fabric canvas
+      if (await tryBusRoutes(host, req, res, url, p)) {
         return;
       }
 
-      if (p === '/api/agents/connected' && req.method === 'GET') {
-        this.json(res, 200, { agents: this.directory.getConnected() });
+      if (await tryFabricRoutes(host, req, res, url, p)) {
         return;
       }
 
-      if (p === '/api/agents/connect-all' && req.method === 'POST') {
-        const results = this.connectAllSupported();
-        this.json(res, 200, results);
+      if (await tryContextRoutes(host, req, res, url, p)) {
         return;
       }
 
-      if (p === '/api/agents/disconnect-all' && req.method === 'POST') {
-        this.json(res, 200, this.disconnectAll());
+      if (await tryOpsRoutes(host, req, res, p)) {
         return;
-      }
-
-      // POST /api/agents/:id/a2a  { open: boolean }
-      const a2aMatch = p.match(/^\/api\/agents\/([^/]+)\/a2a$/);
-      if (a2aMatch && req.method === 'POST') {
-        const id = decodeURIComponent(a2aMatch[1]);
-        const body = JSON.parse(await this.readBody(req)) as { open?: boolean };
-        const open = Boolean(body.open);
-        const mcpTarget = agentIdToMcpTarget(id);
-        const found = this.directory.listAll().find((a) => a.id === id);
-        const parentId = found?.parentId;
-
-        let wireResult = null;
-        if (open && mcpTarget) {
-          wireResult = wireMcpTarget(
-            mcpTarget,
-            buildMcpSnippet(this.token).mcpServers.huinet
-          );
-        }
-        setA2aOpen(id, open, this.paths);
-        // Session nodes share the product MCP — keep parent flag in sync
-        if (parentId) setA2aOpen(parentId, open, this.paths);
-
-        const agent = this.enrichAgents().find((a) => a.id === id);
-        this.json(res, 200, {
-          agent,
-          wire: wireResult,
-          message: open
-            ? mcpTarget
-              ? 'Opened on A2A and MCP wired'
-              : 'Opened on A2A (no MCP adapter for this agent)'
-            : 'Closed on A2A network',
-        });
-        return;
-      }
-
-      const agentCardEarly = p.match(/^\/api\/agents\/([^/]+)\/card$/);
-      if (agentCardEarly && req.method === 'GET') {
-        const id = decodeURIComponent(agentCardEarly[1]);
-        const agent = this.enrichAgents().find((a) => a.id === id);
-        if (!agent) {
-          this.json(res, 404, { error: 'not found' });
-          return;
-        }
-        this.json(res, 200, buildAgentCard(agent, this.hubUrls()));
-        return;
-      }
-
-      const agentTranscript = p.match(/^\/api\/agents\/([^/]+)\/transcript$/);
-      if (agentTranscript && req.method === 'GET') {
-        const id = decodeURIComponent(agentTranscript[1]);
-        const agent = this.directory.listAll().find((a) => a.id === id);
-        if (!agent) {
-          this.json(res, 404, { error: 'not found' });
-          return;
-        }
-        const limit = Number(url.searchParams.get('limit') || 80);
-        this.json(
-          res,
-          200,
-          readTranscript(agent, {
-            limit: Number.isFinite(limit) ? limit : 80,
-          })
-        );
-        return;
-      }
-
-      const agentGet = p.match(/^\/api\/agents\/([^/]+)$/);
-      if (agentGet && req.method === 'GET') {
-        const id = decodeURIComponent(agentGet[1]);
-        const agent = this.enrichAgents().find((a) => a.id === id);
-        if (!agent) {
-          this.json(res, 404, { error: 'not found' });
-          return;
-        }
-        this.json(res, 200, agent);
-        return;
-      }
-
-      if (p === '/api/bus/messages' && req.method === 'GET') {
-        const messages = this.bus.getRecent(100);
-        const byAgent: Record<string, number> = {};
-        for (const m of messages) {
-          const t = m.tokens || 0;
-          if (m.from && m.from !== 'ui' && m.from !== '*') {
-            byAgent[m.from] = (byAgent[m.from] || 0) + t;
-          }
-          if (m.to && m.to !== '*' && m.to !== 'hub' && m.to !== 'ui') {
-            byAgent[m.to] = (byAgent[m.to] || 0) + t;
-          }
-        }
-        this.json(res, 200, {
-          messages,
-          tokenTotals: byAgent,
-          tokenSum: messages.reduce((s, m) => s + (m.tokens || 0), 0),
-        });
-        return;
-      }
-
-      if (p === '/api/bus/send' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req));
-        const payload = body.payload ?? body.message ?? {};
-        const msg = this.bus.publish({
-          from: body.from || 'ui',
-          to: body.to,
-          type: body.type || 'chat',
-          payload,
-          tokens: body.tokens,
-        });
-        this.json(res, 200, msg);
-        return;
-      }
-
-      // Multi-agent consult: fan-out one prompt to selected peers
-      if (p === '/api/bus/consult' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          to?: string[];
-          message?: string;
-          from?: string;
-          project?: string;
-        };
-        const targets = (body.to || []).filter(Boolean);
-        const text = String(body.message || '').trim();
-        if (!targets.length || !text) {
-          this.json(res, 400, { error: 'to[] and message required' });
-          return;
-        }
-        const from = body.from || 'ui';
-        const messages = targets.map((to) =>
-          this.bus.publish({
-            from,
-            to,
-            type: 'consult',
-            payload: {
-              text,
-              consult: true,
-              peers: targets,
-              project: body.project,
-            },
-          })
-        );
-        this.json(res, 200, {
-          ok: true,
-          delivered: messages.length,
-          peers: targets,
-          messages,
-        });
-        return;
-      }
-
-      if (p === '/api/fabric/canvas' && req.method === 'GET') {
-        const openOnly = url.searchParams.get('open') === '1';
-        let agents = this.enrichAgents();
-        if (openOnly) agents = agents.filter((a) => a.a2aOpen);
-        // Prefer session nodes when present
-        const parents = new Set(
-          agents
-            .filter((a) => a.kind === 'session' && a.parentId)
-            .map((a) => a.parentId!)
-        );
-        agents = agents.filter(
-          (a) => a.kind === 'session' || !parents.has(a.id)
-        );
-        const canvas = buildFabricCanvas({
-          agents,
-          messages: this.bus.getRecent(200),
-        });
-        this.json(res, 200, canvas);
-        return;
-      }
-
-      // --- Mailbox (MCP-friendly inbox) ---
-      if (p === '/api/mailbox' && req.method === 'GET') {
-        const agentId = url.searchParams.get('agentId');
-        if (!agentId) {
-          this.json(res, 400, { error: 'agentId required' });
-          return;
-        }
-        const unreadOnly = url.searchParams.get('unread') === '1';
-        const items = this.mailbox.list(agentId, { unreadOnly, limit: 50 });
-        this.json(res, 200, {
-          agentId,
-          unread: this.mailbox.unreadCount(agentId),
-          items,
-        });
-        return;
-      }
-
-      if (p === '/api/mailbox/read' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          agentId?: string;
-          ids?: string[];
-          all?: boolean;
-        };
-        if (!body.agentId) {
-          this.json(res, 400, { error: 'agentId required' });
-          return;
-        }
-        const marked = body.all
-          ? this.mailbox.markAllRead(body.agentId)
-          : this.mailbox.markRead(body.ids || [], body.agentId);
-        this.json(res, 200, {
-          marked,
-          unread: this.mailbox.unreadCount(body.agentId),
-        });
-        return;
-      }
-
-      // --- Fabric tasks ---
-      if (p === '/api/tasks' && req.method === 'GET') {
-        const to = url.searchParams.get('to') || undefined;
-        const from = url.searchParams.get('from') || undefined;
-        const status = url.searchParams.get('status') || undefined;
-        this.json(res, 200, {
-          tasks: this.tasks.list({
-            to,
-            from,
-            status: status as never,
-            limit: 50,
-          }),
-          summary: this.tasks.summary(),
-        });
-        return;
-      }
-
-      if (p === '/api/tasks' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          from?: string;
-          to?: string;
-          title?: string;
-          description?: string;
-          notify?: boolean;
-        };
-        if (!body.to || !body.title) {
-          this.json(res, 400, { error: 'to and title required' });
-          return;
-        }
-        const from = body.from || 'ui';
-        let messageId: string | undefined;
-        if (body.notify !== false) {
-          const msg = this.bus.publish({
-            from,
-            to: body.to,
-            type: 'task_request',
-            payload: {
-              title: body.title,
-              description: body.description,
-            },
-          });
-          messageId = msg.id;
-        }
-        const task = this.tasks.create({
-          from,
-          to: body.to,
-          title: body.title,
-          description: body.description,
-          messageId,
-        });
-        this.json(res, 200, task);
-        return;
-      }
-
-      const taskMatch = p.match(/^\/api\/tasks\/([^/]+)$/);
-      if (taskMatch && req.method === 'GET') {
-        const task = this.tasks.get(decodeURIComponent(taskMatch[1]));
-        if (!task) {
-          this.json(res, 404, { error: 'not found' });
-          return;
-        }
-        this.json(res, 200, task);
-        return;
-      }
-
-      if (taskMatch && req.method === 'POST') {
-        const id = decodeURIComponent(taskMatch[1]);
-        const body = JSON.parse(await this.readBody(req)) as {
-          status?: string;
-          result?: unknown;
-          error?: string;
-        };
-        let task;
-        if (body.status === 'completed') {
-          task = this.tasks.complete(id, body.result);
-        } else if (body.status === 'failed') {
-          task = this.tasks.fail(id, String(body.error || 'failed'));
-        } else if (body.status) {
-          task = this.tasks.update(id, {
-            status: body.status as never,
-            result: body.result,
-            error: body.error,
-          });
-        } else {
-          task = this.tasks.update(id, {
-            result: body.result,
-            error: body.error,
-          });
-        }
-        if (body.status === 'completed' || body.status === 'failed') {
-          this.bus.publish({
-            from: task.to,
-            to: task.from,
-            type: 'task_result',
-            payload: {
-              taskId: task.id,
-              status: task.status,
-              result: task.result,
-              error: task.error,
-            },
-          });
-        }
-        this.json(res, 200, task);
-        return;
-      }
-
-      // --- Fabric brief (pinned working set) ---
-      if (p === '/api/brief' && req.method === 'GET') {
-        const project = url.searchParams.get('project') || undefined;
-        this.json(res, 200, this.brief.get({ project }));
-        return;
-      }
-
-      if (p === '/api/brief/pin' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          memoryId?: string;
-          pinnedBy?: string;
-          note?: string;
-        };
-        if (!body.memoryId) {
-          this.json(res, 400, { error: 'memoryId required' });
-          return;
-        }
-        this.json(
-          res,
-          200,
-          this.brief.pin(body.memoryId, body.pinnedBy || 'ui', body.note)
-        );
-        return;
-      }
-
-      if (p === '/api/brief/unpin' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          memoryId?: string;
-        };
-        if (!body.memoryId) {
-          this.json(res, 400, { error: 'memoryId required' });
-          return;
-        }
-        this.json(res, 200, this.brief.unpin(body.memoryId));
-        return;
-      }
-
-      if (p === '/api/brief/clear' && req.method === 'POST') {
-        this.json(res, 200, this.brief.clear());
-        return;
-      }
-
-      // --- Agent / Hub cards + local discovery directory ---
-      if (
-        (p === '/.well-known/agent.json' || p === '/api/card') &&
-        req.method === 'GET'
-      ) {
-        this.json(
-          res,
-          200,
-          buildHubCard({ ...this.hubUrls(), agents: this.enrichAgents() })
-        );
-        return;
-      }
-
-      if (
-        (p === '/.well-known/huinet/agents' ||
-          p === '/api/network/directory') &&
-        req.method === 'GET'
-      ) {
-        const agents = this.enrichAgents();
-        const hub = this.hubUrls();
-        this.json(res, 200, {
-          '@context': 'https://huinet.local/network',
-          '@type': 'CollectionPage',
-          url: `${hub.httpUrl}/.well-known/huinet/agents`,
-          items: agents.map((a) => ({
-            '@type': 'AgentDescription',
-            name: a.title || a.name,
-            '@id': `${hub.httpUrl}/api/agents/${encodeURIComponent(a.id)}/card`,
-            agentId: a.id,
-            kind: a.kind || 'runtime',
-            parentId: a.parentId,
-            project: a.project,
-            a2aOpen: a.a2aOpen,
-            presence: a.presence,
-          })),
-        });
-        return;
-      }
-
-      // ANP-shaped discovery directory (localhost mapping of agent-descriptions)
-      if (
-        (p === '/.well-known/agent-descriptions' ||
-          p === '/api/network/anp') &&
-        req.method === 'GET'
-      ) {
-        const agents = this.enrichAgents();
-        const hub = this.hubUrls();
-        this.json(res, 200, {
-          '@context': {
-            '@vocab': 'https://schema.org/',
-            ad: 'https://agent-network-protocol.com/ad#',
-          },
-          '@type': 'CollectionPage',
-          url: `${hub.httpUrl}/.well-known/agent-descriptions`,
-          name: 'HuiNet local agent descriptions',
-          description:
-            'Localhost ANP-shaped directory — not a public internet registry',
-          items: agents.map((a) => ({
-            '@type': 'ad:AgentDescription',
-            name: a.title || a.name,
-            '@id': `${hub.httpUrl}/api/agents/${encodeURIComponent(a.id)}/card`,
-          })),
-        });
-        return;
-      }
-
-      // --- IntentDocs (semantic waist) ---
-      if (p === '/api/intent/schema' && req.method === 'GET') {
-        this.json(res, 200, INTENT_SCHEMA);
-        return;
-      }
-
-      if (p === '/api/intent/import' && req.method === 'POST') {
-        try {
-          const body = JSON.parse(await this.readBody(req)) as {
-            intents?: Array<Record<string, unknown>>;
-            jsonl?: string;
-          };
-          let rows: Array<Record<string, unknown>> = [];
-          if (Array.isArray(body.intents)) rows = body.intents;
-          else if (typeof body.jsonl === 'string') {
-            rows = body.jsonl
-              .split('\n')
-              .map((line) => line.trim())
-              .filter(Boolean)
-              .map((line) => JSON.parse(line) as Record<string, unknown>);
-          }
-          const result = this.intents.importMany(
-            rows as Array<{ goal?: string }>
-          );
-          this.json(res, 200, {
-            ok: true,
-            imported: result.imported.length,
-            skipped: result.skipped,
-            intents: result.imported,
-          });
-        } catch (err) {
-          this.json(res, 400, { error: (err as Error).message });
-        }
-        return;
-      }
-
-      if (p === '/api/intent' && req.method === 'GET') {
-        const status = url.searchParams.get('status') as
-          | 'open'
-          | 'routed'
-          | 'closed'
-          | null;
-        this.json(res, 200, {
-          intents: this.intents.list({
-            status: status || undefined,
-            limit: Number(url.searchParams.get('limit') || 50) || 50,
-          }),
-        });
-        return;
-      }
-
-      if (p === '/api/intent' && req.method === 'POST') {
-        try {
-          const body = JSON.parse(await this.readBody(req));
-          const doc = this.intents.create(body);
-          this.json(res, 200, doc);
-        } catch (err) {
-          this.json(res, 400, { error: (err as Error).message });
-        }
-        return;
-      }
-
-      const intentStatus = p.match(/^\/api\/intent\/([^/]+)\/status$/);
-      if (intentStatus && req.method === 'POST') {
-        const id = decodeURIComponent(intentStatus[1]);
-        const body = JSON.parse(await this.readBody(req)) as {
-          status?: 'open' | 'routed' | 'closed';
-        };
-        const doc = this.intents.updateStatus(id, body.status || 'routed');
-        if (!doc) {
-          this.json(res, 404, { error: 'not found' });
-          return;
-        }
-        this.json(res, 200, doc);
-        return;
-      }
-
-      // --- Capability resolve ---
-      if (p === '/api/resolve' && req.method === 'GET') {
-        const capability = url.searchParams.get('capability') || undefined;
-        const caps = url.searchParams.get('capabilities');
-        const project = url.searchParams.get('project') || undefined;
-        const openOnly = url.searchParams.get('open') !== '0';
-        const includeSessions =
-          url.searchParams.get('sessions') === '1' ||
-          url.searchParams.get('includeSessions') === '1';
-        const hits = resolveCapability(
-          this.enrichAgents(),
-          this.hubUrls(),
-          {
-            capability,
-            capabilities: caps
-              ? caps.split(',').map((s) => s.trim()).filter(Boolean)
-              : undefined,
-            project,
-            openOnly,
-            includeSessions,
-          }
-        );
-        this.json(res, 200, {
-          query: { capability, capabilities: caps, project, openOnly },
-          hits,
-        });
-        return;
-      }
-
-      // --- Unified deliver (bus + mailbox via publish) ---
-      if (p === '/api/deliver' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          to?: string | string[];
-          from?: string;
-          text?: string;
-          intentId?: string;
-          type?: string;
-          payload?: Record<string, unknown>;
-        };
-        const text = String(body.text || '').trim();
-        const targets = Array.isArray(body.to)
-          ? body.to.filter(Boolean)
-          : body.to
-            ? [body.to]
-            : [];
-        if (!targets.length || (!text && !body.payload)) {
-          this.json(res, 400, { error: 'to and text|payload required' });
-          return;
-        }
-        if (body.intentId) {
-          this.intents.updateStatus(body.intentId, 'routed');
-        }
-        const from = body.from || 'ui';
-        const messages = targets.map((to) =>
-          this.bus.publish({
-            from,
-            to,
-            type: body.type || (body.intentId ? 'intent' : 'chat'),
-            payload: {
-              ...(body.payload || {}),
-              ...(text ? { text } : {}),
-              intentId: body.intentId,
-            },
-          })
-        );
-        this.json(res, 200, {
-          ok: true,
-          delivered: messages.length,
-          peers: targets,
-          messages,
-        });
-        return;
-      }
-
-      // --- Shared Plane ---
-      if (p === '/api/plane' && req.method === 'GET') {
-        this.json(res, 200, {
-          entries: this.plane.list({
-            kind: (url.searchParams.get('kind') as
-              | 'claim'
-              | 'evidence'
-              | 'decision'
-              | 'critique'
-              | null) || undefined,
-            intentId: url.searchParams.get('intentId') || undefined,
-            project: url.searchParams.get('project') || undefined,
-            limit: Number(url.searchParams.get('limit') || 80) || 80,
-          }),
-        });
-        return;
-      }
-
-      if (p === '/api/plane' && req.method === 'POST') {
-        try {
-          const body = JSON.parse(await this.readBody(req));
-          const entry = this.plane.post(body);
-          this.json(res, 200, entry);
-        } catch (err) {
-          this.json(res, 400, { error: (err as Error).message });
-        }
-        return;
-      }
-
-      if (p === '/api/context' && req.method === 'GET') {
-        const project = url.searchParams.get('project') || undefined;
-        const q = url.searchParams.get('q');
-        const entries = q
-          ? this.context.search(q, 20, { project })
-          : this.context.list({ project, limit: 100 });
-        this.json(res, 200, {
-          memories: entries.map((m) => ({
-            ...m,
-            links: linksOf(m),
-          })),
-        });
-        return;
-      }
-
-      if (p === '/api/context' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req));
-        const entry = this.context.upsert(body);
-        this.json(res, 200, { ...entry, links: linksOf(entry) });
-        return;
-      }
-
-      const ctxRelated = p.match(/^\/api\/context\/([^/]+)\/related$/);
-      if (ctxRelated && req.method === 'GET') {
-        const id = decodeURIComponent(ctxRelated[1]);
-        const seed = this.context.get(id);
-        if (!seed) {
-          this.json(res, 404, { error: 'not found' });
-          return;
-        }
-        const related = this.context.related(id);
-        this.json(res, 200, {
-          memory: { ...seed, links: linksOf(seed) },
-          related: related.map((r) => ({
-            ...r.memory,
-            links: linksOf(r.memory),
-            via: r.via,
-            score: r.score,
-          })),
-        });
-        return;
-      }
-
-      const ctxDel = p.match(/^\/api\/context\/([^/]+)$/);
-      if (ctxDel && req.method === 'DELETE') {
-        const id = decodeURIComponent(ctxDel[1]);
-        const ok = this.context.delete(id);
-        this.json(res, ok ? 200 : 404, ok ? { deleted: id } : { error: 'not found' });
-        return;
-      }
-
-      if (p === '/api/context/import' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req));
-        const result = await importSessions({
-          from: body.from,
-          project: body.project,
-          limit: body.limit,
-          store: this.context,
-        });
-        this.json(res, 200, result);
-        return;
-      }
-
-      if (p === '/api/context/migrate' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req));
-        const pkg = this.context.migrate(body);
-        this.json(res, 200, pkg);
-        return;
-      }
-
-      if (p === '/api/doctor' && req.method === 'GET') {
-        this.json(res, 200, this.runDoctor());
-        return;
-      }
-
-      // Outbound internet for agents (hub listens locally, fetches publicly)
-      if (p === '/api/net/fetch' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          url?: string;
-          method?: string;
-          headers?: Record<string, string>;
-          body?: string;
-          timeoutMs?: number;
-        };
-        if (!body.url) {
-          this.json(res, 400, { error: 'url required' });
-          return;
-        }
-        try {
-          const result = await netFetch({
-            url: body.url,
-            method: body.method,
-            headers: body.headers,
-            body: body.body,
-            timeoutMs: body.timeoutMs,
-          });
-          this.bus.publish({
-            from: 'hub-net',
-            to: '*',
-            type: 'net_fetch',
-            payload: {
-              url: result.url,
-              status: result.status,
-              ms: result.ms,
-              truncated: result.truncated,
-            },
-          });
-          this.json(res, 200, result);
-        } catch (err) {
-          this.json(res, 400, { error: (err as Error).message });
-        }
-        return;
-      }
-
-      // Local terminal runner for desktop panel
-      if (p === '/api/terminal/run' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          command?: string;
-          cwd?: string;
-          timeoutMs?: number;
-        };
-        if (!body.command) {
-          this.json(res, 400, { error: 'command required' });
-          return;
-        }
-        try {
-          const result = await runTerminal({
-            command: body.command,
-            cwd: body.cwd,
-            timeoutMs: body.timeoutMs,
-          });
-          this.json(res, 200, result);
-        } catch (err) {
-          this.json(res, 400, { error: (err as Error).message });
-        }
-        return;
-      }
-
-
-      if (p === '/api/mcp/config' && req.method === 'GET') {
-        this.json(res, 200, this.buildMcpConfigSnippet());
-        return;
-      }
-
-      if (p === '/api/mcp/status' && req.method === 'GET') {
-        this.json(res, 200, {
-          claude: isMcpWired('claude'),
-          cursor: isMcpWired('cursor'),
-          codex: isMcpWired('codex'),
-        });
-        return;
-      }
-
-      if (p === '/api/mcp/wire' && req.method === 'POST') {
-        const body = JSON.parse(await this.readBody(req)) as {
-          target?: string;
-          agentId?: string;
-          openA2a?: boolean;
-        };
-        const target =
-          body.target ||
-          (body.agentId ? agentIdToMcpTarget(body.agentId) : null);
-        if (!target) {
-          this.json(res, 400, {
-            error: 'Provide target (claude|cursor|codex) or a supported agentId',
-          });
-          return;
-        }
-        const result = wireMcpTarget(
-          target,
-          buildMcpSnippet(this.token).mcpServers.huinet
-        );
-        const agentId = body.agentId || target;
-        if (body.openA2a !== false) {
-          setA2aOpen(
-            agentId === 'claude' ? 'claude-code' : agentId,
-            true,
-            this.paths
-          );
-        }
-        this.json(res, 200, result);
-        return;
-      }
-
-      if (p === '/api/mcp/wire-all' && req.method === 'POST') {
-        this.json(res, 200, this.connectAllSupported());
-        return;
-      }
-
-      // Static UI (optional)
-      if (p === '/' || p === '/index.html') {
-        const uiPath = this.findUiIndex();
-        if (uiPath) {
-          res.writeHead(200, { 'Content-Type': 'text/html' });
-          res.end(fs.readFileSync(uiPath));
-          return;
-        }
-        this.json(res, 200, {
-          name: 'HuiNet Local Hub',
-          status: this.getStatus(),
-          hint: 'Open the desktop app or use the CLI',
-        });
-        return;
-      }
-
-      if (p.startsWith('/assets/')) {
-        const uiRoot = this.findUiRoot();
-        if (uiRoot) {
-          const file = require('path').join(uiRoot, p.slice(1));
-          if (fs.existsSync(file)) {
-            const ext = require('path').extname(file);
-            const types: Record<string, string> = {
-              '.js': 'application/javascript',
-              '.css': 'text/css',
-              '.svg': 'image/svg+xml',
-              '.html': 'text/html',
-            };
-            res.writeHead(200, {
-              'Content-Type': types[ext] || 'application/octet-stream',
-            });
-            res.end(fs.readFileSync(file));
-            return;
-          }
-        }
       }
 
       this.json(res, 404, { error: 'not found' });
@@ -1303,7 +513,7 @@ export class LocalHub extends EventEmitter {
     }
   }
 
-  private findUiRoot(): string | null {
+  findUiRoot(): string | null {
     const path = require('path') as typeof import('path');
     const candidates = [
       path.join(__dirname, '../../apps/desktop/dist'),
@@ -1316,7 +526,7 @@ export class LocalHub extends EventEmitter {
     return null;
   }
 
-  private findUiIndex(): string | null {
+  findUiIndex(): string | null {
     const root = this.findUiRoot();
     if (!root) return null;
     const index = require('path').join(root, 'index.html');
@@ -1646,17 +856,41 @@ export class LocalHub extends EventEmitter {
   }
 
   private depositMailbox(msg: BusMessage): void {
-    const recipients =
-      msg.to === '*'
-        ? this.enrichAgents()
-            .filter((a) => a.a2aOpen && a.id !== msg.from)
-            .map((a) => a.id)
-        : msg.to && msg.to !== 'hub' && msg.to !== 'ui'
-          ? [msg.to]
-          : [];
+    const recipients = this.recipientIds(msg);
     if (recipients.length) {
       this.mailbox.deposit(msg, recipients);
     }
+  }
+
+  private recipientIds(msg: BusMessage): string[] {
+    return msg.to === '*'
+      ? this.enrichAgents()
+          .filter((a) => a.a2aOpen && a.id !== msg.from)
+          .map((a) => a.id)
+      : msg.to && msg.to !== 'hub' && msg.to !== 'ui'
+        ? [msg.to]
+        : [];
+  }
+
+  private lastMileTargets(ids: string[]) {
+    const agents = this.enrichAgents();
+    return ids.map((id) => {
+      const a = agents.find((x) => x.id === id);
+      return {
+        agentId: id,
+        projectPath: a?.project,
+        homeDir: a?.homeDir,
+        sessionDir: a?.sessionDir || a?.transcriptPath,
+        kind: a?.kind,
+        parentId: a?.parentId,
+      };
+    });
+  }
+
+  private runLastMile(msg: BusMessage): void {
+    const ids = this.recipientIds(msg);
+    if (!ids.length) return;
+    deliverLastMile(this.paths, msg, this.lastMileTargets(ids));
   }
 
   private fanoutBusMessage(msg: BusMessage): void {

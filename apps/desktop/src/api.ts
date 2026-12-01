@@ -50,55 +50,6 @@ export interface Agent {
   lastHeartbeat?: number;
 }
 
-export interface FabricTask {
-  id: string;
-  from: string;
-  to: string;
-  title: string;
-  description?: string;
-  status: string;
-  result?: unknown;
-  error?: string;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface MailItem {
-  id: string;
-  agentId: string;
-  message: BusMessage;
-  read: boolean;
-  deliveredAt: number;
-}
-
-export interface FabricBrief {
-  updatedAt: number;
-  memories: Array<{
-    id: string;
-    kind: string;
-    title: string;
-    body: string;
-    pinnedAt: number;
-    pinnedBy: string;
-    note?: string;
-  }>;
-  markdown: string;
-}
-
-export interface Memory {
-  id: string;
-  kind: string;
-  title: string;
-  body: string;
-  scope: string;
-  project?: string;
-  updatedAt: number;
-  tags: string[];
-  links?: string[];
-  via?: string;
-  score?: number;
-}
-
 export interface BusMessage {
   id: string;
   from: string;
@@ -165,145 +116,11 @@ export const api = {
       '/api/agents/disconnect-all',
       { method: 'POST', json: {} }
     ),
-  memories: (q?: string, project?: string) => {
-    const params = new URLSearchParams();
-    if (q) params.set('q', q);
-    if (project) params.set('project', project);
-    const qs = params.toString();
-    return request<{ memories: Memory[] }>(
-      `/api/context${qs ? `?${qs}` : ''}`
-    );
-  },
-  relatedMemories: (id: string) =>
-    request<{ memory: Memory; related: Memory[] }>(
-      `/api/context/${encodeURIComponent(id)}/related`
-    ),
-  importSessions: (from: string) =>
-    request<{ imported: number; skipped: number }>('/api/context/import', {
-      method: 'POST',
-      json: { from, limit: 20 },
-    }),
-  migrate: (project?: string) =>
-    request<{ markdown: string; memories: Memory[] }>('/api/context/migrate', {
-      method: 'POST',
-      json: project ? { project } : {},
-    }),
-  upsert: (body: {
-    kind: string;
-    title: string;
-    body: string;
-    scope?: string;
-    project?: string;
-    tags?: string[];
-  }) => request<Memory>('/api/context', { method: 'POST', json: body }),
-  deleteMemory: (id: string) =>
-    request<{ deleted: string }>(`/api/context/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
   busMessages: () => request<BusSnapshot>('/api/bus/messages'),
-  send: (to: string, message: string, tokens?: number) =>
-    request('/api/bus/send', {
-      method: 'POST',
-      json: {
-        to,
-        from: 'ui',
-        type: 'chat',
-        payload: { text: message },
-        tokens,
-      },
-    }),
-  consult: (to: string[], message: string, project?: string) =>
-    request<{
-      ok: boolean;
-      delivered: number;
-      peers: string[];
-    }>('/api/bus/consult', {
-      method: 'POST',
-      json: { to, message, from: 'ui', project },
-    }),
-  fabricCanvas: (openOnly = false) =>
-    request<{
-      nodes: unknown[];
-      edges: unknown[];
-      markdown: string;
-      meta: { generatedAt: number };
-    }>(`/api/fabric/canvas${openOnly ? '?open=1' : ''}`),
   mcpConfig: () => request<Record<string, unknown>>('/api/mcp/config'),
-  mcpStatus: () =>
-    request<{ claude: boolean; cursor: boolean; codex: boolean }>(
-      '/api/mcp/status'
-    ),
-  mailbox: (agentId: string, unreadOnly = true) =>
-    request<{ agentId: string; unread: number; items: MailItem[] }>(
-      `/api/mailbox?agentId=${encodeURIComponent(agentId)}${
-        unreadOnly ? '&unread=1' : ''
-      }`
-    ),
-  mailboxRead: (agentId: string, opts?: { ids?: string[]; all?: boolean }) =>
-    request<{ marked: number; unread: number }>('/api/mailbox/read', {
-      method: 'POST',
-      json: { agentId, ...opts },
-    }),
-  tasks: (params?: { to?: string; status?: string }) => {
-    const q = new URLSearchParams();
-    if (params?.to) q.set('to', params.to);
-    if (params?.status) q.set('status', params.status);
-    const qs = q.toString();
-    return request<{
-      tasks: FabricTask[];
-      summary: { open: number; completed: number; failed: number };
-    }>(`/api/tasks${qs ? `?${qs}` : ''}`);
-  },
-  createTask: (body: {
-    to: string;
-    title: string;
-    description?: string;
-    from?: string;
-  }) =>
-    request<FabricTask>('/api/tasks', {
-      method: 'POST',
-      json: body,
-    }),
-  completeTask: (
-    taskId: string,
-    body: { status?: string; result?: unknown; error?: string }
-  ) =>
-    request<FabricTask>(`/api/tasks/${encodeURIComponent(taskId)}`, {
-      method: 'POST',
-      json: body,
-    }),
-  brief: (project?: string) =>
-    request<FabricBrief>(
-      project
-        ? `/api/brief?project=${encodeURIComponent(project)}`
-        : '/api/brief'
-    ),
-  pinBrief: (memoryId: string, note?: string) =>
-    request<FabricBrief>('/api/brief/pin', {
-      method: 'POST',
-      json: { memoryId, pinnedBy: 'ui', note },
-    }),
-  unpinBrief: (memoryId: string) =>
-    request<FabricBrief>('/api/brief/unpin', {
-      method: 'POST',
-      json: { memoryId },
-    }),
   agentCard: (agentId: string) =>
     request<Record<string, unknown>>(
       `/api/agents/${encodeURIComponent(agentId)}/card`
-    ),
-  transcript: (agentId: string, limit = 80) =>
-    request<{
-      agentId: string;
-      path?: string;
-      turns: Array<{
-        role: string;
-        text: string;
-        at?: number;
-      }>;
-      truncated: boolean;
-    }>(
-      `/api/agents/${encodeURIComponent(agentId)}/transcript?limit=${limit}`
     ),
   intents: (status?: string) =>
     request<{
@@ -339,19 +156,6 @@ export const api = {
       capabilities: string[];
       createdAt: number;
     }>('/api/intent', { method: 'POST', json: body }),
-  intentSchema: () =>
-    request<{ schemaVersion: number; description: string }>(
-      '/api/intent/schema'
-    ),
-  importIntents: (body: {
-    intents?: Array<Record<string, unknown>>;
-    jsonl?: string;
-  }) =>
-    request<{
-      ok: boolean;
-      imported: number;
-      skipped: number;
-    }>('/api/intent/import', { method: 'POST', json: body }),
   resolve: (query: {
     capability?: string;
     capabilities?: string;
@@ -379,10 +183,13 @@ export const api = {
     intentId?: string;
     from?: string;
   }) =>
-    request<{ ok: boolean; delivered: number; peers: string[] }>(
-      '/api/deliver',
-      { method: 'POST', json: body }
-    ),
+    request<{
+      ok: boolean;
+      delivered: number;
+      peers: string[];
+      topology?: string;
+      lastMile?: Array<{ agentId: string; hubInbox: string; wakeFile: string }>;
+    }>('/api/deliver', { method: 'POST', json: body }),
   plane: (query?: { kind?: string; intentId?: string; project?: string }) => {
     const q = new URLSearchParams();
     if (query?.kind) q.set('kind', query.kind);
@@ -414,43 +221,43 @@ export const api = {
       text: string;
       createdAt: number;
     }>('/api/plane', { method: 'POST', json: body }),
-  networkDirectory: () =>
+  traffic: (limit = 40) =>
     request<{
-      items: Array<{
-        agentId: string;
-        name: string;
-        a2aOpen?: boolean;
-        project?: string;
+      generatedAt: number;
+      totals: {
+        events: number;
+        hops: number;
+        bytes: number;
+        tokens: number;
+      };
+      byTopology: Array<{
+        topology: string;
+        events: number;
+        hops: number;
+        bytes: number;
+        tokens: number;
+        tokensPerEvent: number;
       }>;
-    }>('/api/network/directory'),
-  netFetch: (body: {
-    url: string;
-    method?: string;
-    headers?: Record<string, string>;
-    body?: string;
-    timeoutMs?: number;
-  }) =>
+      relativeToUnicast: Record<string, number | null>;
+      recent: Array<{
+        id: string;
+        topology: string;
+        from: string;
+        to: string | string[];
+        hops: number;
+        tokens: number;
+        bytes: number;
+        type: string;
+        at: number;
+      }>;
+    }>(`/api/traffic?limit=${limit}`),
+  lastmile: (agentId: string) =>
     request<{
-      ok: boolean;
-      status: number;
-      statusText: string;
-      url: string;
-      body: string;
-      truncated: boolean;
-      ms: number;
-    }>('/api/net/fetch', { method: 'POST', json: body }),
-  terminalRun: (command: string, cwd?: string) =>
-    request<{
-      ok: boolean;
-      code: number | null;
-      stdout: string;
-      stderr: string;
-      ms: number;
-      command: string;
-    }>('/api/terminal/run', {
-      method: 'POST',
-      json: { command, cwd },
-    }),
+      agentId: string;
+      dir: string;
+      wake: string;
+      inbox: string;
+    }>(`/api/lastmile?agentId=${encodeURIComponent(agentId)}`),
 };
 
 export { API_BASE };

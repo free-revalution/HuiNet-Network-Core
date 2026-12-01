@@ -21,6 +21,7 @@ check intent.schema /api/intent/schema
 check intent.list /api/intent
 check plane /api/plane
 check resolve '/api/resolve?capabilities=mcp&open=0'
+check traffic /api/traffic
 check anp '/.well-known/agent-descriptions'
 check directory '/.well-known/huinet/agents'
 check ui /

@@ -23,6 +23,9 @@ describe('Agent Card conformance (local A2A subset)', () => {
     expect(card.protocol).toBe('huinet-local-a2a');
     expect(card.skills.length).toBeGreaterThan(0);
     expect(card.capabilities.mailbox).toBe(true);
+    expect(card.capabilities.lastMile).toBe(true);
+    expect(card.protocolVersion).toBeTruthy();
+    expect(card.a2aCompatible).toBe(true);
     expect(card.preferredTransport).toBe('mcp');
   });
 
@@ -56,10 +59,17 @@ describe('Agent Card conformance (local A2A subset)', () => {
         },
       ],
     });
-    expect(String(card.description)).toMatch(/Agent Network/i);
+    expect(String(card.description)).toMatch(/A2A network/i);
     const skills = card.skills as Array<{ id: string }>;
     expect(skills.map((s) => s.id)).toEqual(
-      expect.arrayContaining(['discover', 'intent', 'plane', 'mailbox'])
+      expect.arrayContaining([
+        'discover',
+        'intent',
+        'plane',
+        'mailbox',
+        'traffic',
+        'lastmile',
+      ])
     );
     const ifaces = card.additionalInterfaces as Array<{ transport: string }>;
     expect(ifaces.some((i) => i.transport === 'anp-discovery')).toBe(true);

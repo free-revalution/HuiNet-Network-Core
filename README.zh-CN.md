@@ -4,139 +4,123 @@
 
 # HuiNet
 
-### 本机 Agent 网络 — 不是又一个 Agent 团队编排器
-
-让本机异构 Agent **可发现、可寻址、意图可投递** —— 不必迁入某个 Team runtime。
+### 本机 A2A 网络运行时 — 拓扑看得见，流量算得清
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-111111)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-111111?logo=nodedotjs&logoColor=white)](package.json)
-[![Local-only](https://img.shields.io/badge/network-127.0.0.1-5B9CFF)](#范围)
-[![MCP](https://img.shields.io/badge/MCP-ready-111111)](docs/agent-integration.md)
+[![Local-only](https://img.shields.io/badge/network-127.0.0.1-5B9CFF)](#快速开始)
 
 [English](README.md) · **简体中文**
 
-[快速开始](#快速开始) · [网络 vs 团队](docs/network-vs-team.md) · [如何入网](docs/join-network.md) · [适配器](docs/adapters/TEMPLATE.md) · [API](docs/api-reference.md)
+[快速开始](#快速开始) · [过人之处](#过人之处) · [API](docs/api-reference.md)
 
 </div>
 
 ---
 
-Cursor、Claude Code、Codex、Gemini CLI、OpenClaw……已经挤在同一台笔记本上，却仍没有一张共同的**网络平面**。
-
-**HuiNet 是本机 Agent Network 织物**（交换机 / 本地 ISP 隐喻）：盘点谁在线、发布能力卡片、流通 **IntentDoc**、经 WS 或持久 mailbox 投递，并维护 claims / evidence / decisions 的 **Shared Plane**。
-
-团队产品（CrewAI、Claude Agent Teams、LangGraph crews）可以建在**上面**。HuiNet 不抢「组队干活」的品类。
-
-> 不是模型路由器（[Magpie](https://github.com/yetone/magpie) / CC Switch）。  
-> 不是 Agent Team / 角色编排器。  
-> 底下那层网络：发现 · 寻址 · 投递 · 共享认知。
-
-```
- Cursor 会话 ──┐
- Claude 会话 ──┼──►  HuiNet Hub (127.0.0.1)  ──►  cards · intent · plane · mailbox
- Codex 会话  ──┘
-```
-
-## 像 Docker 一样理解
-
-| Docker | HuiNet |
-|--------|--------|
-| `dockerd` | `huinet start` — 本机 Hub 守护进程（`127.0.0.1`） |
-| `docker` CLI | `huinet` CLI — **控制面**（intent / resolve / deliver / plane / agents） |
-| Engine API + 插件 | HTTP/WS API + **MCP 工具**（Agent 无需迁入新 runtime） |
-| Docker Desktop | 桌面 / 浏览器 UI — **监控看板**（默认只读；「操作」开关才显示写入） |
-
-```bash
-huinet start
-huinet demo                  # 无本机 Agent 也能跑通腰部
-huinet ps
-huinet app                   # 可选监控窗
-```
+本机已经跑着 Cursor、Claude Code、Codex…  
+**HuiNet 把它们连成一张可读的 Agent 对等网**：谁在网上、边怎么走、代价多少、消息如何落到每个 Agent 的最后一公里。
 
 <p align="center">
-  <img src="docs/assets/dashboard.png" alt="HuiNet 看板" width="720" />
+  <img src="docs/assets/topology.svg" alt="本机对等网拓扑示意" width="760" />
 </p>
 
-## 网络 vs 团队（必读）
+## 过人之处
 
-| | **Agent Network**（HuiNet） | **Agent Team**（CrewAI / Claude Teams / …） |
-|---|---|---|
-| 寿命 | 本机持久织物 | 为一次任务临时成队 |
-| 核心问题 | 谁可达？能做什么？ | 谁带队？什么角色？ |
-| 隐喻 | 交换机 / 本地 ISP | 组织架构 |
-| Overlay | 可选 fan-out | 产品本身 |
+<table>
+<tr>
+<td width="50%">
 
-论文与分层说明见 **[docs/network-vs-team.md](docs/network-vs-team.md)**。
+**1. 拓扑优先**  
+默认就是节点图。边上的线来自 **真实流量**，不是装饰。
 
-## 适不适合你
+</td>
+<td width="50%">
 
-**适合，如果你……**
+**2. 流量 ↔ token**  
+每次投递按 `unicast` / `fanout` / `broadcast` 记账，带 hops 与诱导 token。
 
-- 本机有**多个** Agent / 会话，需要跨工具的**发现与投递**  
-- 需要可流通的 **IntentDoc**（目标、约束、成功标准、能力需求）  
-- 需要 Agent 可引用的 **Shared Plane**（主张 / 证据 / 决策）  
-- 坚持一切留在 **`127.0.0.1`**
+</td>
+</tr>
+<tr>
+<td>
 
-**请跳过，如果你……**
+**3. 落得住的最后一公里**  
+投递最终写进 Agent 可读文件：
 
-- 要的是 **Team runtime**（角色、队长、任务班组）→ Claude Agent Teams / CrewAI / LangGraph  
-- 要的是 **模型 / 套餐网关** → [Magpie](https://github.com/yetone/magpie)  
-- 只用一个对话、从不跨工具  
+`~/.huinet/lastmile/<id>/WAKE.md`  
+`inbox.jsonl`
+
+</td>
+<td>
+
+**4. 可流通的 Intent**  
+发布目标 → 按能力 resolve → deliver 到候选。Card / IntentDoc 骑在已经看得见的网络上。
+
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/traffic-cost.svg" alt="拓扑流量代价条" width="760" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/lastmile.svg" alt="最后一公里投递路径" width="760" />
+</p>
 
 ## 快速开始
 
 ```bash
 git clone https://github.com/free-revalution/HuiNet-Network-Core.git
 cd HuiNet-Network-Core
+npm install && npm run build && npm run build:ui
+npm link
 
-npm install
-npm run build && npm run build:ui
-npm link                     # 可选：全局 huinet
-
-huinet start                 # Hub 守护进程（必需）
-huinet ps                    # 看板快照
-huinet app                   # 可选监控窗
-# 或: open http://127.0.0.1:19527
+huinet start
+huinet demo                 # 演示节点 + fanout 流量
+huinet traffic report       # 按拓扑拆账
+open http://127.0.0.1:19527 # 观测面
 ```
-
-**控制走 CLI / MCP**；UI 用来看节点、Intent、Plane。
 
 ```bash
-huinet start
-huinet demo
-huinet ps
-# MCP: huinet mcp install-config --write   # 或 args: ["mcp","serve"]
-
-huinet app --quit
-huinet stop
+huinet deliver --to demo-coder,demo-researcher --text 'fanout ping'
+# → ~/.huinet/lastmile/<agentId>/WAKE.md
 ```
 
-## 你能得到什么
+MCP 接入：
+
+```bash
+huinet mcp install-config --write
+```
+
+<p align="center">
+  <img src="docs/assets/dashboard.png" alt="HuiNet 观测面" width="760" />
+</p>
+
+## 怎么跑
+
+| 组件 | 作用 |
+|:-----|:-----|
+| **Local Hub**（`127.0.0.1:19527`） | 网络守护进程 — 发现、投递、账本 |
+| **CLI / MCP** | 控制面 |
+| **观测 UI** | 只读优先的拓扑与流量地图 |
+
+```
+ Cursor · Claude · Codex  ──►  Local Hub  ──►  拓扑 · 流量 · last-mile
+                               127.0.0.1         Intent · Cards · Shared Plane
+```
+
+灵感来自 [A2A](https://a2a-protocol.org/) · [ANP](https://arxiv.org/abs/2508.00007) · [IoA](https://arxiv.org/abs/2505.07176)，范围限定本机。
+
+## 文档
 
 | | |
-|---|---|
-| **目录** | 对话级节点（Cursor / Claude / Codex 会话） |
-| **Agent Cards** | A2A 风格能力卡 + 本机发现目录 |
-| **IntentDocs** | 可流通的目标 / 约束 / 成功标准 / 能力需求 |
-| **Resolve + deliver** | 能力 → 候选；WS 实时 + MCP mailbox |
-| **Shared Plane** | 主张 · 证据 · 决策 |
-| **Brief / 记忆** | 钉选工作集 + `[[双向链接]]` |
-| **MCP** | 无需迁入新 Team runtime 即可入网 |
-
-## 贡献
-
-优先接受**网络适配器**（detector、Card、Intent 桥、Plane 导出），而不是新的编排算法。
-
-用户可见改动请同时更新 `README.md` 与 `README.zh-CN.md`。
-
-## 相关项目
-
-| 需求 | 项目 |
-|------|------|
-| 模型 / 套餐池 | [Magpie](https://github.com/yetone/magpie) |
-| Provider 切换 | [CC Switch](https://github.com/farion1231/cc-switch) |
-| Agent Team 编排 | CrewAI / Claude Agent Teams / LangGraph |
-| 本机 Agent Network | **HuiNet**（本仓库） |
+|:--|:--|
+| [加入网络](docs/join-network.md) | 节点与适配器 |
+| [API](docs/api-reference.md) | HTTP / RPC |
+| [Agent 集成](docs/agent-integration.md) | 接到 harness |
+| [Show HN 草稿](docs/show-hn.md) | 短文案 |
 
 ## License
 
