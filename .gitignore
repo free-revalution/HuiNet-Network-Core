@@ -39,3 +39,7 @@ docs/测试/
 .env.local
 specs/
 *.tsbuildinfo
+
+# release pack artifacts
+*.tgz
+SHA256SUMS
