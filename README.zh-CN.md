@@ -19,12 +19,23 @@
 
 ---
 
-本机已经跑着 Cursor、Claude Code、Codex…  
-**HuiNet 把它们连成一张可读的 Agent 对等网**：谁在网上、边怎么走、代价多少、消息如何落到每个 Agent 的最后一公里。
+本机已经跑着 Cursor、Claude Code、Codex……各自一座孤岛。  
+**HuiNet 把它们连成一张可读的 Agent 对等网**：谁在网上、边怎么走、token 代价多少、消息如何落到每个 Agent 的最后一公里。
+
+它是本机的 **网络腰部（waist）**，不是又一个聊天面板或任务编排器。[A2A](https://a2a-protocol.org/)、[ANP](https://arxiv.org/abs/2508.00007)、[IoA](https://arxiv.org/abs/2505.07176) 的协议灵感被收束在 `127.0.0.1`：**拓扑看清了，才好谈协议。**
 
 <p align="center">
   <img src="docs/assets/topology.png" alt="本机对等网拓扑示意" width="760" />
 </p>
+
+## 为什么需要它
+
+Agent 工具在一台机器上越来越多，连通性却往往看不见：谁听得见谁、投递有没有落地、一次 fan-out 有多贵。HuiNet 把这层平面做成 **可观测、可操作**：
+
+1. **看见节点** — 扫描 harness 与会话节点；观测面默认是拓扑图，而不是配置清单。
+2. **挪动消息** — `intent → resolve → deliver`，并按 `unicast` / `fanout` / `broadcast` 记账。
+3. **留下唤醒** — 离线或仅 MCP 的节点仍能收到 `WAKE.md` 与 mailbox（`~/.huinet/lastmile/`）。
+4. **只在本机** — Hub 绑定 localhost；MCP 是接入适配器，不是网络本身。
 
 ## 过人之处
 
@@ -33,13 +44,13 @@
 <td width="50%">
 
 **1. 拓扑优先**  
-默认就是节点图。边上的线来自 **真实流量**，不是装饰。
+默认就是节点图。边上的线来自 **真实流量**，不是装饰。图清楚了，IntentDoc / Card 才有地方骑上去。
 
 </td>
 <td width="50%">
 
 **2. 流量 ↔ token**  
-每次投递按 `unicast` / `fanout` / `broadcast` 记账，带 hops 与诱导 token。
+每次投递按 `unicast` / `fanout` / `broadcast` 记账，带 hops 与诱导 token。`huinet traffic report` 是 UI 账本的 CLI 对照。
 
 </td>
 </tr>
@@ -52,11 +63,13 @@
 `~/.huinet/lastmile/<id>/WAKE.md`  
 `inbox.jsonl`
 
+在线节点还可走 bus / mailbox / WS。
+
 </td>
 <td>
 
 **4. 可流通的 Intent**  
-发布目标 → 按能力 resolve → deliver 到候选。Card / IntentDoc 骑在已经看得见的网络上。
+发布目标 → 按能力 resolve → deliver 到候选。Shared Plane 旁挂 claim / evidence / decision / critique。
 
 </td>
 </tr>
@@ -69,6 +82,16 @@
 <p align="center">
   <img src="docs/assets/lastmile.png" alt="最后一公里投递路径" width="760" />
 </p>
+
+## v1.0.0 你拿到什么
+
+| 区域 | 能力 |
+|:-----|:-----|
+| **Hub** | 发现、Agent Card、Intent / resolve / deliver、流量账本、Shared Plane、last-mile |
+| **协作面** | Mailbox、任务、Fabric Brief、consult 扇出、JSON Canvas、上下文与关联记忆 |
+| **控制面** | CLI（`huinet …`）、MCP（`huinet mcp serve`）、HTTP + WS（`:19527` / `:19528`） |
+| **观测面** | 拓扑 / 节点 / 流量 / Intent / Plane — `huinet app` 或浏览器 |
+| **清单** | Cursor、Claude Code、Codex、Copilot、Gemini、OpenCode、Windsurf、Kiro…（含会话节点） |
 
 ## 快速开始
 
@@ -84,6 +107,7 @@ huinet start
 huinet demo                 # 演示节点 + fanout 流量
 huinet traffic report       # 按拓扑拆账
 open http://127.0.0.1:19527 # 观测面
+# 或：huinet app
 ```
 
 ```bash
@@ -95,7 +119,10 @@ MCP 接入：
 
 ```bash
 huinet mcp install-config --write
+# 或让客户端执行：huinet mcp serve
 ```
+
+常用命令：`huinet doctor` · `huinet agents scan` · `huinet ps` · `huinet intent list` · `huinet plane list`。
 
 <p align="center">
   <img src="docs/assets/dashboard-zh.png" alt="HuiNet 观测面（中文）" width="760" />
@@ -105,25 +132,28 @@ huinet mcp install-config --write
 
 | 组件 | 作用 |
 |:-----|:-----|
-| **Local Hub**（`127.0.0.1:19527`） | 网络守护进程 — 发现、投递、账本 |
-| **CLI / MCP** | 控制面 |
-| **观测 UI** | 只读优先的拓扑与流量地图 |
+| **Local Hub**（`127.0.0.1:19527`） | 网络守护进程 — 发现、投递、账本、记忆 |
+| **CLI / MCP** | 给人与 Agent 客户端用的控制面 |
+| **观测 UI** | 只读优先的拓扑与流量地图（`huinet app`） |
 
 ```
  Cursor · Claude · Codex  ──►  Local Hub  ──►  拓扑 · 流量 · last-mile
                                127.0.0.1         Intent · Cards · Shared Plane
 ```
 
-灵感来自 [A2A](https://a2a-protocol.org/) · [ANP](https://arxiv.org/abs/2508.00007) · [IoA](https://arxiv.org/abs/2505.07176)，范围限定本机。
+**典型回路：** 扫描 / 加入节点 → 发布 Intent → 按能力 resolve → deliver → 看流量与 last-mile → 钉 Brief 或写 Plane 决策。  
+Hub 是腰；桌面与 MCP 是同一张本机网上的脸。产品边界见 [网络层 vs 任务组](docs/network-vs-team.md)。
 
 ## 文档
 
 | | |
 |:--|:--|
+| [安装](INSTALL.md) | 源码、Release 包、自检 |
 | [加入网络](docs/join-network.md) | 节点与适配器 |
 | [API](docs/api-reference.md) | HTTP / RPC |
 | [Agent 集成](docs/agent-integration.md) | 接到 harness |
 | [Show HN 草稿](docs/show-hn.md) | 短文案 |
+| [Changelog](CHANGELOG.md) | v1.0.0 说明 |
 
 ## License
 
