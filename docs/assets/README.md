@@ -5,12 +5,12 @@
 | `logo.svg` | Canonical mark |
 | `logo-256.png` | Raster / social |
 | `logo-tray-white.svg` | White glyph for dark chrome |
-| `topology.svg` | README — local fabric diagram |
-| `traffic-cost.svg` | README — unicast / fanout / broadcast cost |
-| `lastmile.svg` | README — deliver → WAKE.md path |
+| `topology.png` | README — local fabric diagram |
+| `traffic-cost.png` | README — unicast / fanout / broadcast cost |
+| `lastmile.png` | README — deliver → WAKE.md path |
 | `dashboard.png` | Observer UI screenshot |
 | `demo-terminal.txt` | Captured `huinet demo` transcript |
 
-App / dock / tray rasters: `apps/desktop/src-tauri/icons/`.
+Prefer **PNG** in README embeds (GitHub / previewers reject broken SVG encodings).
 
-Mark: three peer nodes — cool blue tip on the app icon; monochrome mesh for the tray.
+App / dock / tray rasters: `apps/desktop/src-tauri/icons/`.

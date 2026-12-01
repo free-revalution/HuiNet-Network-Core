@@ -22,7 +22,7 @@
 **HuiNet 把它们连成一张可读的 Agent 对等网**：谁在网上、边怎么走、代价多少、消息如何落到每个 Agent 的最后一公里。
 
 <p align="center">
-  <img src="docs/assets/topology.svg" alt="本机对等网拓扑示意" width="760" />
+  <img src="docs/assets/topology.png" alt="本机对等网拓扑示意" width="760" />
 </p>
 
 ## 过人之处
@@ -62,11 +62,11 @@
 </table>
 
 <p align="center">
-  <img src="docs/assets/traffic-cost.svg" alt="拓扑流量代价条" width="760" />
+  <img src="docs/assets/traffic-cost.png" alt="拓扑流量代价条" width="760" />
 </p>
 
 <p align="center">
-  <img src="docs/assets/lastmile.svg" alt="最后一公里投递路径" width="760" />
+  <img src="docs/assets/lastmile.png" alt="最后一公里投递路径" width="760" />
 </p>
 
 ## 快速开始

@@ -22,7 +22,7 @@ Your laptop already runs Cursor, Claude Code, Codex…
 **HuiNet turns that shared machine into a readable Agent-to-Agent fabric** — who is on-net, which edges carry traffic, what it costs, and how messages land in each agent’s last mile.
 
 <p align="center">
-  <img src="docs/assets/topology.svg" alt="Local fabric: peers connected through the HuiNet hub" width="760" />
+  <img src="docs/assets/topology.png" alt="Local fabric: peers connected through the HuiNet hub" width="760" />
 </p>
 
 ## What makes it special
@@ -62,11 +62,11 @@ Publish a goal → resolve by capability → deliver to candidates. Cards and In
 </table>
 
 <p align="center">
-  <img src="docs/assets/traffic-cost.svg" alt="Traffic ledger: unicast fanout broadcast cost bars" width="760" />
+  <img src="docs/assets/traffic-cost.png" alt="Traffic ledger: unicast fanout broadcast cost bars" width="760" />
 </p>
 
 <p align="center">
-  <img src="docs/assets/lastmile.svg" alt="Last-mile path from deliver to WAKE.md" width="760" />
+  <img src="docs/assets/lastmile.png" alt="Last-mile path from deliver to WAKE.md" width="760" />
 </p>
 
 ## Quick start
