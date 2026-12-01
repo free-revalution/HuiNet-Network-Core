@@ -95,7 +95,7 @@ huinet mcp install-config --write
 ```
 
 <p align="center">
-  <img src="docs/assets/dashboard.png" alt="HuiNet 观测面" width="760" />
+  <img src="docs/assets/dashboard-zh.png" alt="HuiNet 观测面（中文）" width="760" />
 </p>
 
 ## 怎么跑
