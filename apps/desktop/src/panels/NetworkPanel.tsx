@@ -1,5 +1,6 @@
 import type { Agent, HubStatus } from '../api';
 import type { TFunction } from '../i18n';
+import { TopoIcon, type TopoMode } from './TopoIcon';
 
 type IntentDoc = {
   id: string;
@@ -79,21 +80,16 @@ export function NetworkPanel({
     <div className="panel dashboard-panel">
       <p className="muted insp-empty-sm">{t('dash.hint')}</p>
 
-      <div className="topo-primer" aria-hidden>
-        <span className="topo-primer-item">
-          <strong>unicast</strong>
-          <em>{t('topo.unicast')}</em>
-        </span>
-        <span className="waist-arrow">→</span>
-        <span className="topo-primer-item">
-          <strong>fanout</strong>
-          <em>{t('topo.fanout')}</em>
-        </span>
-        <span className="waist-arrow">→</span>
-        <span className="topo-primer-item">
-          <strong>broadcast</strong>
-          <em>{t('topo.broadcast')}</em>
-        </span>
+      <div className="topo-primer topo-primer-icons" aria-hidden>
+        {(['unicast', 'fanout', 'broadcast'] as TopoMode[]).map((mode, i) => (
+          <span key={mode} className="topo-primer-chip">
+            {i > 0 ? <span className="waist-arrow">→</span> : null}
+            <span className={`topo-primer-item topo-primer-${mode}`}>
+              <TopoIcon mode={mode} size={28} />
+              <strong>{t(`topo.${mode}` as Parameters<TFunction>[0])}</strong>
+            </span>
+          </span>
+        ))}
       </div>
 
       <div className="dash-kpis">
@@ -127,10 +123,14 @@ export function NetworkPanel({
         </div>
         <div className="topo-bars">
           {buckets.map((b) => {
+            const mode = b.topology as TopoMode;
             const rel = trafficReport?.relativeToUnicast[b.topology] ?? null;
             return (
-              <div key={b.topology} className="topo-row">
-                <span className="mono">{b.topology}</span>
+              <div key={b.topology} className="topo-row topo-row-plain">
+                <span className="topo-row-label">
+                  <TopoIcon mode={mode} size={22} />
+                  {t(`topo.${mode}` as Parameters<TFunction>[0])}
+                </span>
                 <div className="topo-track">
                   <div
                     className={`topo-fill topo-${b.topology}`}
@@ -138,8 +138,10 @@ export function NetworkPanel({
                   />
                 </div>
                 <span className="mono muted">
-                  {b.tokens}t · {b.hops}h
-                  {rel != null ? ` · ×${rel.toFixed(2)}` : ''}
+                  {b.tokens} tok
+                  {mode !== 'unicast' && rel != null
+                    ? ` · ×${rel.toFixed(1)}`
+                    : ''}
                 </span>
               </div>
             );

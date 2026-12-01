@@ -67,7 +67,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [16.x, 18.x, 20.x]
+        # Match package.json engines (>=18). Node 16 lacks global fetch used in HTTP tests.
+        node-version: [18.x, 20.x]
 
     steps:
     - name: Checkout code

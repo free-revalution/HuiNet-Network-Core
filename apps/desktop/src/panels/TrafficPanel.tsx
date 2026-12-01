@@ -1,5 +1,6 @@
 import type { Agent } from '../api';
 import type { TFunction } from '../i18n';
+import { TopoIcon, type TopoMode } from './TopoIcon';
 
 type TrafficReport = {
   totals: { events: number; hops: number; bytes: number; tokens: number };
@@ -36,7 +37,18 @@ type Props = {
   onSend: () => void;
 };
 
-const TOPO_ORDER = ['unicast', 'fanout', 'broadcast'] as const;
+const TOPO_ORDER: TopoMode[] = ['unicast', 'fanout', 'broadcast'];
+
+function shortPeer(id: string): string {
+  if (id === '*') return '*';
+  const leaf = id.includes(':') ? id.split(':').pop() || id : id;
+  return leaf.length > 18 ? `${leaf.slice(0, 17)}…` : leaf;
+}
+
+function formatTargets(to: string | string[]): string {
+  if (Array.isArray(to)) return to.map(shortPeer).join('、');
+  return shortPeer(to);
+}
 
 export function TrafficPanel({
   t,
@@ -67,28 +79,11 @@ export function TrafficPanel({
   const hasTraffic = (trafficReport?.totals.events ?? 0) > 0;
 
   return (
-    <div className="panel">
+    <div className="panel traffic-panel">
       <p className="muted insp-empty-sm">{t('traffic.networkHint')}</p>
 
-      <div className="topo-primer" aria-hidden>
-        <span className="topo-primer-item">
-          <strong>unicast</strong>
-          <em>{t('topo.unicast')}</em>
-        </span>
-        <span className="waist-arrow">→</span>
-        <span className="topo-primer-item">
-          <strong>fanout</strong>
-          <em>{t('topo.fanout')}</em>
-        </span>
-        <span className="waist-arrow">→</span>
-        <span className="topo-primer-item">
-          <strong>broadcast</strong>
-          <em>{t('topo.broadcast')}</em>
-        </span>
-      </div>
-
       {trafficReport && (
-        <div className="dash-kpis">
+        <div className="dash-kpis dash-kpis-3">
           <div className="dash-kpi static">
             <strong>{trafficReport.totals.events}</strong>
             <span>{t('traffic.kpi.events')}</span>
@@ -101,39 +96,56 @@ export function TrafficPanel({
             <strong>{trafficReport.totals.tokens}</strong>
             <span>{t('traffic.kpi.tokens')}</span>
           </div>
-          <div className="dash-kpi static">
-            <strong>{trafficReport.totals.bytes}</strong>
-            <span>{t('traffic.kpi.bytes')}</span>
-          </div>
         </div>
       )}
 
-      <div className="topo-bars">
-        <div className="insp-kicker">{t('traffic.byTopology')}</div>
+      <div className="insp-kicker">{t('traffic.byTopology')}</div>
+      <div className="topo-cards">
         {buckets.map((b) => {
+          const mode = b.topology as TopoMode;
           const rel = trafficReport?.relativeToUnicast[b.topology] ?? null;
+          const pct = hasTraffic ? (b.tokens / maxTokens) * 100 : 0;
           return (
-            <div key={b.topology} className="topo-row">
-              <span className="mono">{b.topology}</span>
-              <div className="topo-track">
-                <div
-                  className={`topo-fill topo-${b.topology}`}
-                  style={{
-                    width: hasTraffic
-                      ? `${(b.tokens / maxTokens) * 100}%`
-                      : '0%',
-                  }}
-                />
+            <article key={b.topology} className={`topo-card topo-card-${mode}`}>
+              <div className="topo-card-icon">
+                <TopoIcon mode={mode} size={44} />
               </div>
-              <span className="mono muted">
-                {b.tokens}t · {b.hops}h · {b.events}e
-                {rel != null ? ` · ×${rel.toFixed(2)}` : ''}
-              </span>
-            </div>
+              <div className="topo-card-body">
+                <div className="topo-card-title">
+                  <strong>{t(`topo.${mode}` as Parameters<TFunction>[0])}</strong>
+                  <span className="mono muted">{mode}</span>
+                </div>
+                <div className="topo-card-stats">
+                  <div>
+                    <em>{b.tokens}</em>
+                    <span>{t('traffic.card.tokens')}</span>
+                  </div>
+                  <div>
+                    <em>{b.hops}</em>
+                    <span>{t('traffic.card.deliveries')}</span>
+                  </div>
+                </div>
+                <div className="topo-card-rel">
+                  {mode === 'unicast'
+                    ? t('traffic.card.baseline')
+                    : rel != null
+                      ? t('traffic.card.costlier', {
+                          n: rel.toFixed(1),
+                        })
+                      : t('traffic.card.noCompare')}
+                </div>
+                <div className="topo-track">
+                  <div
+                    className={`topo-fill topo-${mode}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            </article>
           );
         })}
-        <p className="muted topo-footnote">{t('traffic.relHint')}</p>
       </div>
+      <p className="muted topo-footnote">{t('traffic.relHint')}</p>
 
       {operatorMode ? (
         <div className="row" style={{ marginTop: 12 }}>
@@ -171,19 +183,32 @@ export function TrafficPanel({
       <div className="insp-kicker" style={{ marginTop: 16 }}>
         {t('traffic.recent')}
       </div>
-      <div className="traffic">
-        {(trafficReport?.recent || []).map((e) => (
-          <div key={e.id} className="traffic-row">
-            <span className={`tag topo-tag topo-${e.topology}`}>
-              {e.topology}
-            </span>
-            <span className="mono muted">{e.tokens}t</span>
-            <span className="mono">
-              {e.from} → {Array.isArray(e.to) ? e.to.join(',') : e.to}
-            </span>
-            <span className="muted">{e.hops} hops</span>
-          </div>
-        ))}
+      <div className="traffic-story">
+        {(trafficReport?.recent || []).map((e) => {
+          const mode = (
+            TOPO_ORDER.includes(e.topology as TopoMode)
+              ? e.topology
+              : 'unicast'
+          ) as TopoMode;
+          return (
+            <div key={e.id} className="traffic-story-row">
+              <TopoIcon mode={mode} size={28} className="traffic-story-icon" />
+              <div className="traffic-story-main">
+                <strong>
+                  {shortPeer(e.from)} → {formatTargets(e.to)}
+                </strong>
+                <span className="muted">
+                  {t(`topo.${mode}` as Parameters<TFunction>[0])}
+                  {' · '}
+                  {t('traffic.story.meta', {
+                    tokens: e.tokens,
+                    hops: e.hops,
+                  })}
+                </span>
+              </div>
+            </div>
+          );
+        })}
         {!hasTraffic && (
           <div className="empty">{t('traffic.emptyHint')}</div>
         )}
