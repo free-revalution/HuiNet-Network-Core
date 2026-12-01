@@ -333,6 +333,15 @@ export type TFunction = (
 
 export function loadLocale(): Locale {
   try {
+    const q = new URLSearchParams(window.location.search).get('lang');
+    if (q === 'en' || q === 'zh') {
+      localStorage.setItem(STORAGE_KEY, q);
+      return q;
+    }
+  } catch {
+    // ignore
+  }
+  try {
     const v = localStorage.getItem(STORAGE_KEY);
     if (v === 'en' || v === 'zh') return v;
   } catch {
