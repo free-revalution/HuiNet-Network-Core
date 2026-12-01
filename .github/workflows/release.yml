@@ -1,0 +1,73 @@
+name: Release
+
+# Pattern used by many Node OSS projects:
+# - GitHub Releases carry downloadable assets (tarball + checksums)
+# - npm / GitHub Packages can publish separately when ready
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install desktop deps
+        run: npm ci --prefix apps/desktop
+
+      - name: Build CLI + UI
+        run: |
+          npm run build
+          npm run build:ui
+
+      - name: Test
+        run: npm test
+
+      - name: Pack npm tarball
+        run: |
+          npm pack
+          ls -la *.tgz
+          shasum -a 256 *.tgz | tee SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ## HuiNet ${{ github.ref_name }}
+
+            Local A2A network runtime — topology, traffic, last-mile.
+
+            ### Download
+            - `huinet-network-*.tgz` — installable npm pack (`npm install -g ./huinet-network-*.tgz`)
+            - `SHA256SUMS` — checksums
+
+            See [INSTALL.md](https://github.com/free-revalution/HuiNet-Network-Core/blob/main/INSTALL.md) and [CHANGELOG.md](https://github.com/free-revalution/HuiNet-Network-Core/blob/main/CHANGELOG.md).
+
+            ### Quick start
+            ```bash
+            npm install -g ./huinet-network-1.0.0.tgz
+            huinet start && huinet demo && open http://127.0.0.1:19527
+            ```
+          files: |
+            *.tgz
+            SHA256SUMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -8,11 +8,12 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-111111)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-111111?logo=nodedotjs&logoColor=white)](package.json)
+[![Release](https://img.shields.io/github/v/release/free-revalution/HuiNet-Network-Core?display_name=tag&label=release)](https://github.com/free-revalution/HuiNet-Network-Core/releases)
 [![Local-only](https://img.shields.io/badge/network-127.0.0.1-5B9CFF)](#快速开始)
 
 [English](README.md) · **简体中文**
 
-[快速开始](#快速开始) · [过人之处](#过人之处) · [API](docs/api-reference.md)
+[快速开始](#快速开始) · [安装](INSTALL.md) · [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · [API](docs/api-reference.md)
 
 </div>
 
@@ -70,6 +71,8 @@
 </p>
 
 ## 快速开始
+
+**v1.0.0** 可下载包见 [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · 完整步骤见 [INSTALL.md](INSTALL.md)
 
 ```bash
 git clone https://github.com/free-revalution/HuiNet-Network-Core.git

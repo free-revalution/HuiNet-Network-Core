@@ -33,7 +33,7 @@ program
   .description(
     'HuiNet Local A2A Network — hub daemon + CLI/MCP control plane (desktop observes)'
   )
-  .version('2.0.0');
+  .version('1.0.0');
 
 // =============================================================================
 // Hub lifecycle

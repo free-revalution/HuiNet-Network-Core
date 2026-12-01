@@ -8,11 +8,12 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-111111)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-111111?logo=nodedotjs&logoColor=white)](package.json)
+[![Release](https://img.shields.io/github/v/release/free-revalution/HuiNet-Network-Core?display_name=tag&label=release)](https://github.com/free-revalution/HuiNet-Network-Core/releases)
 [![Local-only](https://img.shields.io/badge/network-127.0.0.1-5B9CFF)](#quick-start)
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Quick start](#quick-start) · [What makes it special](#what-makes-it-special) · [API](docs/api-reference.md)
+[Quick start](#quick-start) · [Install](INSTALL.md) · [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · [API](docs/api-reference.md)
 
 </div>
 
@@ -70,6 +71,8 @@ Publish a goal → resolve by capability → deliver to candidates. Cards and In
 </p>
 
 ## Quick start
+
+**v1.0.0** downloadable tarball: [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · full steps in [INSTALL.md](INSTALL.md)
 
 ```bash
 git clone https://github.com/free-revalution/HuiNet-Network-Core.git

@@ -1,65 +1,34 @@
 # Changelog
 
-## 2.4.0 — Session nodes + Obsidian-inspired fabric tools
+## 1.0.0 — First public release
 
-- **Per-conversation nodes** — Cursor / Claude Code / Codex chats become fabric peers (`parent:session:uuid`)
-- **JSON Canvas export** — `GET /api/fabric/canvas` + UI / MCP `fabric_canvas` (Obsidian-compatible)
-- **Memory [[wikilinks]]** — 1-hop related via links / backlinks / project / tags (`/api/context/:id/related`, MCP `context_related`)
-- **Project scope** — filter brief + memory by project; write memories into a project
-- **Consult mode** — fan-out one prompt to many peers (`POST /api/bus/consult`, MCP `consult_agents`)
+Local A2A network runtime for one machine: topology you can see, traffic you can count, last-mile that sticks.
 
-## 2.3.0 — Fabric collaboration core
+### Highlights
+- **Local Hub** on `127.0.0.1:19527` (HTTP) / `:19528` (WS) — discovery, intent, resolve, deliver, traffic ledger, shared plane
+- **CLI** — `huinet start|stop|status|demo|doctor|agents|intent|resolve|deliver|traffic|plane|bus|tasks|brief|context|mcp|app|…`
+- **MCP access adapter** — `huinet mcp serve` / `install-config` for Cursor, Claude, Codex, …
+- **Observer UI** — topology-first desktop/web UI (`huinet app` or `http://127.0.0.1:19527`)
+- **Last-mile** — deliver ends in `~/.huinet/lastmile/<id>/WAKE.md` + `inbox.jsonl`
+- **Fabric tools** — mailbox, tasks, Fabric Brief, Agent Cards, consult fan-out, JSON Canvas export, context related/wikilinks
+- **Inventory** — scan Cursor / Claude Code / Codex / Copilot / Gemini / OpenCode / Windsurf / Kiro / … (+ session nodes)
 
-- **Mailbox** — durable per-agent inbox (`/api/mailbox`, MCP `inbox_check` / `inbox_ack`) so MCP clients receive bus traffic without WS push
-- **Fabric tasks** — full create / complete / fail lifecycle; WS `a2a.task.execute` + `a2a.task.result`; CLI `huinet tasks`
-- **Fabric Brief** — pin memories into a shared working set (`/api/brief`, MCP `fabric_brief`)
-- **Agent Cards** — `/api/card`, `/api/agents/:id/card`, `/.well-known/agent.json`; MCP `agent_card`
-- Desktop **协作** layer: brief + tasks + inbox; memory pin; live/ws presence on roster
-- Demand-driven: A2A Agent Card / task patterns, local shared-memory (SuperLocalMemory-class), MCP delivery gap
+### Install
+- Source: see [INSTALL.md](INSTALL.md)
+- GitHub Release assets: npm pack tarball + checksums (tag `v1.0.0`)
 
-## 2.2.0 — Desktop fabric
+### Breaking vs early P2P prototypes
+- Cross-machine P2P is not the product core; this release is **localhost fabric only**
 
-- Electron desktop shell: frameless macOS titlebar, vibrancy/glass UI, tray quit
-- Network canvas: draggable agent nodes, pan/pinch zoom, Instagram-style live border chase
-- Hub chip with load / net / tok / mem; edges start at hub border; stroke width follows token traffic
-- Bus messages carry `tokens` (explicit or estimated); UI accumulates traffic for stable edge weight
-- `huinet app --quit` / `--stop-hub`; README rewritten for open-source first impression
+---
 
-## 2.1.2 — Full UI control surface
+## Pre-1.0 development notes (internal)
 
-- All day-to-day ops available in the web UI (A2A toggles, connect/disconnect all, context CRUD, bus, doctor)
-- Test phase: Hub still started via `huinet start`; desktop self-start deferred to final release
-- APIs: `GET /api/doctor`, `POST /api/agents/disconnect-all`, `DELETE /api/context/:id`
+Earlier working titles used `2.x` labels while the product was still private. Public semver starts at **1.0.0**. Condensed history:
 
-## 2.1.1 — Frontend A2A controls
-
-- UI: per-agent A2A open/close switches + one-click「一键全连」
-- Persist open set in `~/.huinet/network-access.json`
-- `POST /api/agents/:id/a2a`, `POST /api/agents/connect-all`
-- A2A peer list / bus fanout only includes open agents
-- CLI: `agents connect|disconnect|connect-all`
-
-## 2.1.0 — Usability
-
-- CLI auto-starts the local hub when needed (`agents`, `context`, `bus`, `app`, `doctor`)
-- `huinet agents connect <id>` and `POST /api/mcp/wire` one-click MCP wiring
-- `huinet mcp status` / `GET /api/mcp/status`
-- Desktop UI: wire MCP per agent, show wiring status
-- Richer session import (highlights → decision memories, project inference)
-
-## 2.0.0 — Local Agent Fabric
-
-### Breaking
-- Removed cross-machine P2P / network keys as the product core
-- CLI rewritten around a singleton local hub
-
-### Added
-- Local Hub on `127.0.0.1:19527` (HTTP) and `:19528` (WS)
-- Agent inventory scanner (Claude Code, Cursor, Codex, Copilot, OpenClaw, Gemini, OpenCode, Windsurf, Kiro, …)
-- Same-machine A2A bus (`a2a.*` JSON-RPC + MCP tools)
-- Context Hub memory store with Claude / Codex / Cursor session importers
-- MCP server (`dist/src/mcp/server.js`) and `huinet mcp install-config`
-- CC Switch–style desktop UI (`apps/desktop`) with optional Tauri tray shell
-
-### Commands
-`start|stop|status`, `agents *`, `context *`, `bus *`, `mcp install-config`, `app`, `doctor`
+- Session nodes, Obsidian-inspired canvas / related memory, consult mode
+- Mailbox, fabric tasks, Fabric Brief, Agent Cards
+- Electron desktop shell + network canvas
+- Full UI control surface + A2A open/close
+- CLI auto-start hub, MCP wiring, session import
+- Local Agent Fabric rewrite (hub + inventory + context + MCP)

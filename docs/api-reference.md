@@ -108,5 +108,3 @@ MCP server snippet for client configs.
 - `context.search` / `context.upsert` / `context.list` / `context.migrate` / `context.import`
 
 Notifications: `a2a.connected`, `a2a.message`.
-
-Legacy cross-machine P2P API docs: [archive/api-reference-p2p.md](archive/api-reference-p2p.md).

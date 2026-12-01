@@ -128,17 +128,45 @@ function iconsDir() {
   return path.join(__dirname, '../src-tauri/icons');
 }
 
+function loadAppIconImage() {
+  const dir = iconsDir();
+  // Prefer PNG: Electron's nativeImage often returns empty for .icns in unpackaged runs,
+  // which leaves the Dock on the default Electron logo.
+  const candidates =
+    process.platform === 'win32'
+      ? ['icon.ico', 'icon.png', 'icon-256.png', '128x128.png']
+      : ['icon.png', 'icon-256.png', '128x128.png', 'icon.icns'];
+  for (const name of candidates) {
+    const p = path.join(dir, name);
+    if (!fs.existsSync(p)) continue;
+    const image = nativeImage.createFromPath(p);
+    if (!image.isEmpty()) return image;
+  }
+  return null;
+}
+
 function appIconPath() {
   const dir = iconsDir();
-  if (process.platform === 'darwin') {
-    const icns = path.join(dir, 'icon.icns');
-    if (fs.existsSync(icns)) return icns;
-  }
   if (process.platform === 'win32') {
     const ico = path.join(dir, 'icon.ico');
     if (fs.existsSync(ico)) return ico;
   }
+  for (const name of ['icon.png', 'icon-256.png', '128x128.png']) {
+    const p = path.join(dir, name);
+    if (fs.existsSync(p)) return p;
+  }
   return path.join(dir, 'icon.png');
+}
+
+function applyDockIcon() {
+  if (process.platform !== 'darwin' || !app.dock) return;
+  const image = loadAppIconImage();
+  if (!image) return;
+  try {
+    app.dock.setIcon(image);
+  } catch {
+    // ignore
+  }
 }
 
 function trayIconImage() {
@@ -170,6 +198,7 @@ function trayIconImage() {
 
 function createWindow() {
   const isMac = process.platform === 'darwin';
+  const iconImage = loadAppIconImage();
   const icon = appIconPath();
 
   mainWindow = new BrowserWindow({
@@ -178,7 +207,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: 'HuiNet',
-    icon,
+    icon: iconImage || icon,
     // Cursor Agent–style solid dark shell
     backgroundColor: '#141414',
     transparent: false,
@@ -201,11 +230,7 @@ function createWindow() {
   if (isMac) {
     // Keep native traffic lights visible inside the inset titlebar
     mainWindow.setWindowButtonVisibility(true);
-    try {
-      app.dock?.setIcon(nativeImage.createFromPath(icon));
-    } catch {
-      // ignore
-    }
+    applyDockIcon();
   }
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
@@ -279,6 +304,10 @@ function clearDesktopPid() {
 
 app.whenReady().then(async () => {
   writeDesktopPid();
+  if (process.platform === 'darwin') {
+    app.setName('HuiNet');
+    applyDockIcon();
+  }
   createTray();
   createWindow();
   // Show a local splash while Hub boots (avoids blank white frame)
