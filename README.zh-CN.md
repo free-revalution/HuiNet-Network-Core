@@ -25,6 +25,10 @@
 它是本机的 **网络腰部（waist）**，不是又一个聊天面板或任务编排器。[A2A](https://a2a-protocol.org/)、[ANP](https://arxiv.org/abs/2508.00007)、[IoA](https://arxiv.org/abs/2505.07176) 的协议灵感被收束在 `127.0.0.1`：**拓扑看清了，才好谈协议。**
 
 <p align="center">
+  <img src="docs/assets/architecture.png" alt="本机 Hub：可被项目调用的守护进程" width="760" />
+</p>
+
+<p align="center">
   <img src="docs/assets/topology.png" alt="本机对等网拓扑示意" width="760" />
 </p>
 
@@ -83,11 +87,12 @@ Agent 工具在一台机器上越来越多，连通性却往往看不见：谁�
   <img src="docs/assets/lastmile.png" alt="最后一公里投递路径" width="760" />
 </p>
 
-## v1.0.0 你拿到什么
+## v1.1.0 你拿到什么
 
 | 区域 | 能力 |
 |:-----|:-----|
 | **Hub** | 发现、Agent Card、Intent / resolve / deliver、流量账本、Shared Plane、last-mile |
+| **可嵌入** | `@huinet/network/sdk`、worktree **lease**、结构化 **WAKE v1**、活动 **ledger**、CI **sidecar** |
 | **协作面** | Mailbox、任务、Fabric Brief、consult 扇出、JSON Canvas、上下文与关联记忆 |
 | **控制面** | CLI（`huinet …`）、MCP（`huinet mcp serve`）、HTTP + WS（`:19527` / `:19528`） |
 | **观测面** | 拓扑 / 节点 / 流量 / Intent / Plane — `huinet app` 或浏览器 |
@@ -95,7 +100,7 @@ Agent 工具在一台机器上越来越多，连通性却往往看不见：谁�
 
 ## 快速开始
 
-**v1.0.0** 可下载包见 [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · 完整步骤见 [INSTALL.md](INSTALL.md)
+**最新 Release：** [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · [INSTALL.md](INSTALL.md) · 嵌入说明 [docs/embed.md](docs/embed.md)
 
 ```bash
 git clone https://github.com/free-revalution/HuiNet-Network-Core.git
@@ -136,13 +141,8 @@ huinet mcp install-config --write
 | **CLI / MCP** | 给人与 Agent 客户端用的控制面 |
 | **观测 UI** | 只读优先的拓扑与流量地图（`huinet app`） |
 
-```
- Cursor · Claude · Codex  ──►  Local Hub  ──►  拓扑 · 流量 · last-mile
-                               127.0.0.1         Intent · Cards · Shared Plane
-```
-
-**典型回路：** 扫描 / 加入节点 → 发布 Intent → 按能力 resolve → deliver → 看流量与 last-mile → 钉 Brief 或写 Plane 决策。  
-Hub 是腰；桌面与 MCP 是同一张本机网上的脸。产品边界见 [网络层 vs 任务组](docs/network-vs-team.md)。
+**典型回路：** 扫描 / 加入节点 → 发布 Intent → 按能力 resolve → deliver → 看流量与结构化 `WAKE.md` → 钉 Brief 或写 Plane 决策。  
+Hub 是腰；桌面、MCP、SDK 是同一张本机网上的脸。见 [网络层 vs 任务组](docs/network-vs-team.md) 与 [嵌入](docs/embed.md)。
 
 ## 文档
 

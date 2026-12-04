@@ -25,6 +25,10 @@ Your laptop already runs Cursor, Claude Code, Codex, and friends — each in its
 It is a **local network waist**, not another chat UI or task orchestrator. Protocol ideas from [A2A](https://a2a-protocol.org/), [ANP](https://arxiv.org/abs/2508.00007), and [IoA](https://arxiv.org/abs/2505.07176) are scoped to `127.0.0.1` so you can see the topology before you debate the wire format.
 
 <p align="center">
+  <img src="docs/assets/architecture.png" alt="Callable Local Hub between agents and observable fabric surfaces" width="760" />
+</p>
+
+<p align="center">
   <img src="docs/assets/topology.png" alt="Local fabric: peers connected through the HuiNet hub" width="760" />
 </p>
 
@@ -83,11 +87,12 @@ Publish a goal → resolve by capability → deliver to candidates. Shared Plane
   <img src="docs/assets/lastmile.png" alt="Last-mile path from deliver to WAKE.md" width="760" />
 </p>
 
-## What you get in v1.0.0
+## What you get in v1.1.0
 
 | Area | Capabilities |
 |:-----|:-------------|
 | **Hub** | Discovery, Agent Cards, Intent / resolve / deliver, traffic ledger, Shared Plane, last-mile |
+| **Embed** | `@huinet/network/sdk`, worktree **lease**, structured **WAKE v1**, activity **ledger**, CI **sidecar** |
 | **Fabric** | Mailbox, tasks, Fabric Brief, consult fan-out, JSON Canvas export, context store + related links |
 | **Control** | CLI (`huinet …`), MCP tools (`huinet mcp serve`), HTTP + WS on `:19527` / `:19528` |
 | **Observer** | Topology / peers / traffic / intent / plane UI — `huinet app` or browser |
@@ -95,7 +100,7 @@ Publish a goal → resolve by capability → deliver to candidates. Shared Plane
 
 ## Quick start
 
-**v1.0.0** downloadable tarball: [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · full steps in [INSTALL.md](INSTALL.md)
+**Latest release:** [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · [INSTALL.md](INSTALL.md) · embed guide [docs/embed.md](docs/embed.md)
 
 ```bash
 git clone https://github.com/free-revalution/HuiNet-Network-Core.git
@@ -136,13 +141,8 @@ Useful day-one commands: `huinet doctor` · `huinet agents scan` · `huinet ps` 
 | **CLI / MCP** | Control plane for humans and agent clients |
 | **Observer UI** | Read-first map of topology & traffic (`huinet app`) |
 
-```
- Cursor · Claude · Codex  ──►  Local Hub  ──►  topology · traffic · last-mile
-                               127.0.0.1         Intent · Cards · Shared Plane
-```
-
-**Typical loop:** scan / join peers → publish intent → resolve by capability → deliver → read traffic + last-mile → pin brief or post a plane decision.  
-The Hub is the waist; desktop and MCP are faces onto the same localhost fabric. See [network vs team](docs/network-vs-team.md) for the product boundary.
+**Typical loop:** scan / join peers → publish intent → resolve by capability → deliver → read traffic + structured `WAKE.md` → pin brief or post a plane decision.  
+The Hub is the waist; desktop, MCP, and SDK are faces onto the same localhost fabric. See [network vs team](docs/network-vs-team.md) and [embed](docs/embed.md).
 
 ## Docs
 
