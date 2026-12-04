@@ -1,113 +1,57 @@
 <div align="center">
 
-<img src="docs/assets/logo.svg" alt="HuiNet" width="96" height="96" />
+<a href="https://github.com/free-revalution/HuiNet-Network-Core"><img src="docs/assets/logo.svg" width="96" alt="HuiNet"></a>
 
 # HuiNet
 
-### 本机 A2A 网络运行时 — 拓扑看得见，流量算得清
+### 本机所有 Agent，一张可读的对等网。拓扑看得见。
+
+**Cursor 跟 Claude Code 说话。Codex 一对多发给研究员。离线节点也能被唤醒。**  
+扫描本机上的 Agent，入网你想连的，按账本投递 — hops、token，以及每个 Agent 都能打开的文件。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-111111)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-111111?logo=nodedotjs&logoColor=white)](package.json)
-[![Release](https://img.shields.io/github/v/release/free-revalution/HuiNet-Network-Core?display_name=tag&label=release)](https://github.com/free-revalution/HuiNet-Network-Core/releases)
-[![Local-only](https://img.shields.io/badge/network-127.0.0.1-5B9CFF)](#快速开始)
+[![Release](https://img.shields.io/github/v/release/free-revalution/HuiNet-Network-Core?display_name=tag&label=release&color=111111)](https://github.com/free-revalution/HuiNet-Network-Core/releases)
+[![Local-only](https://img.shields.io/badge/network-127.0.0.1-111111)](#快速开始)
+![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
+![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white)
 
-[English](README.md) · **简体中文**
-
-[快速开始](#快速开始) · [安装](INSTALL.md) · [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · [API](docs/api-reference.md)
+**[Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases)** · **[安装](INSTALL.md)** · **[API](docs/api-reference.md)** · **[嵌入](docs/embed.md)** · [English](README.md) · **简体中文**
 
 </div>
 
----
-
-本机已经跑着 Cursor、Claude Code、Codex……各自一座孤岛。  
-**HuiNet 把它们连成一张可读的 Agent 对等网**：谁在网上、边怎么走、token 代价多少、消息如何落到每个 Agent 的最后一公里。
-
-它是本机的 **网络腰部（waist）**，不是又一个聊天面板或任务编排器。[A2A](https://a2a-protocol.org/)、[ANP](https://arxiv.org/abs/2508.00007)、[IoA](https://arxiv.org/abs/2505.07176) 的协议灵感被收束在 `127.0.0.1`：**拓扑看清了，才好谈协议。**
-
 <p align="center">
-  <img src="docs/assets/architecture.png" alt="本机 Hub：可被项目调用的守护进程" width="760" />
+  <img src="docs/assets/ui-peers-zh.png" width="900" alt="HuiNet 节点页：本机对等网拓扑，边来自真实流量，详情含最后一公里路径">
 </p>
 
-<p align="center">
-  <img src="docs/assets/topology.png" alt="本机对等网拓扑示意" width="760" />
-</p>
+## 适不适合你？
 
-## 为什么需要它
+每个 Agent 各自有会话、MCP 接线与收件箱。一台笔记本开五个工具，你仍可能不知道谁听得见谁、投递有没有落地、一次 fan-out 有多贵。HuiNet 把这层收进一个本机 Hub：
 
-Agent 工具在一台机器上越来越多，连通性却往往看不见：谁听得见谁、投递有没有落地、一次 fan-out 有多贵。HuiNet 把这层平面做成 **可观测、可操作**：
+- **看见谁在网上**：扫描 harness 与会话节点；观测面默认是拓扑图，不是配置清单。
+- **挪动消息**：`intent → resolve → deliver`，按 `unicast` / `fanout` / `broadcast` 记账，带 hops 与诱导 token。
+- **留下唤醒**：离线或仅 MCP 的节点仍能收到 `WAKE.md` 与 mailbox（`~/.huinet/lastmile/`）。
+- **只在本机**：Hub 绑定 `127.0.0.1`；MCP 是接入适配器，不是网络本身。
 
-1. **看见节点** — 扫描 harness 与会话节点；观测面默认是拓扑图，而不是配置清单。
-2. **挪动消息** — `intent → resolve → deliver`，并按 `unicast` / `fanout` / `broadcast` 记账。
-3. **留下唤醒** — 离线或仅 MCP 的节点仍能收到 `WAKE.md` 与 mailbox（`~/.huinet/lastmile/`）。
-4. **只在本机** — Hub 绑定 localhost；MCP 是接入适配器，不是网络本身。
+适合：同一台机器上跑多个 Agent，并在意谁能跟谁说话。若一个 Agent、原厂套餐就够了，你不需要它。
 
-## 过人之处
-
-<table>
-<tr>
-<td width="50%">
-
-**1. 拓扑优先**  
-默认就是节点图。边上的线来自 **真实流量**，不是装饰。图清楚了，IntentDoc / Card 才有地方骑上去。
-
-</td>
-<td width="50%">
-
-**2. 流量 ↔ token**  
-每次投递按 `unicast` / `fanout` / `broadcast` 记账，带 hops 与诱导 token。`huinet traffic report` 是 UI 账本的 CLI 对照。
-
-</td>
-</tr>
-<tr>
-<td>
-
-**3. 落得住的最后一公里**  
-投递最终写进 Agent 可读文件：
-
-`~/.huinet/lastmile/<id>/WAKE.md`  
-`inbox.jsonl`
-
-在线节点还可走 bus / mailbox / WS。
-
-</td>
-<td>
-
-**4. 可流通的 Intent**  
-发布目标 → 按能力 resolve → deliver 到候选。Shared Plane 旁挂 claim / evidence / decision / critique。
-
-</td>
-</tr>
-</table>
-
-<p align="center">
-  <img src="docs/assets/traffic-cost.png" alt="拓扑流量代价条" width="760" />
-</p>
-
-<p align="center">
-  <img src="docs/assets/lastmile.png" alt="最后一公里投递路径" width="760" />
-</p>
-
-## v1.1.0 你拿到什么
-
-| 区域 | 能力 |
-|:-----|:-----|
-| **Hub** | 发现、Agent Card、Intent / resolve / deliver、流量账本、Shared Plane、last-mile |
-| **可嵌入** | `@huinet/network/sdk`、worktree **lease**、结构化 **WAKE v1**、活动 **ledger**、CI **sidecar** |
-| **协作面** | Mailbox、任务、Fabric Brief、consult 扇出、JSON Canvas、上下文与关联记忆 |
-| **控制面** | CLI（`huinet …`）、MCP（`huinet mcp serve`）、HTTP + WS（`:19527` / `:19528`） |
-| **观测面** | 拓扑 / 节点 / 流量 / Intent / Plane — `huinet app` 或浏览器 |
-| **清单** | Cursor、Claude Code、Codex、Copilot、Gemini、OpenCode、Windsurf、Kiro…（含会话节点） |
+形态：本机 Hub + CLI + MCP + 观测 UI（`huinet app` 或浏览器）。
 
 ## 快速开始
 
-**最新 Release：** [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) · [INSTALL.md](INSTALL.md) · 嵌入说明 [docs/embed.md](docs/embed.md)
+**1 · 安装。** 源码（或从 [Releases](https://github.com/free-revalution/HuiNet-Network-Core/releases) 取包）：
 
-```bash
+```sh
 git clone https://github.com/free-revalution/HuiNet-Network-Core.git
 cd HuiNet-Network-Core
 npm install && npm run build && npm run build:ui
 npm link
+```
 
+**2 · 启动 Hub**，种一盘可读的 demo：
+
+```sh
 huinet start
 huinet demo                 # 演示节点 + fanout 流量
 huinet traffic report       # 按拓扑拆账
@@ -115,48 +59,86 @@ open http://127.0.0.1:19527 # 观测面
 # 或：huinet app
 ```
 
-```bash
-huinet deliver --to demo-coder,demo-researcher --text 'fanout ping'
+**3 · 投递**（对方不在线也会留下唤醒）：
+
+```sh
+huinet deliver --to demo-coder --text 'ping'
 # → ~/.huinet/lastmile/<agentId>/WAKE.md
 ```
 
-MCP 接入：
+或用 MCP 作接入适配器：
 
-```bash
+```sh
 huinet mcp install-config --write
 # 或让客户端执行：huinet mcp serve
 ```
 
-常用命令：`huinet doctor` · `huinet agents scan` · `huinet ps` · `huinet intent list` · `huinet plane list`。
+常用：`huinet doctor` · `huinet agents scan` · `huinet ps` · `huinet intent list` · `huinet plane list`。
+
+## 支持的 Agent
+
+Cursor · Claude Code · Codex · Copilot · Gemini · OpenCode · Windsurf · Kiro · …（以及库存能扫到的会话节点）
+
+界面只展示本机已安装的；能说 MCP 或调用 Hub HTTP/WS 的，也能入网。见 [Agent 集成](docs/agent-integration.md)。
+
+## 怎么拼在一起
+
+Hub 在 `127.0.0.1:19527`（WS `:19528`）是腰部：发现、Agent Card、intent / resolve / deliver、流量账本、Shared Plane、最后一公里。CLI、MCP、SDK、观测面是同一张本机网上的脸。
 
 <p align="center">
-  <img src="docs/assets/dashboard-zh.png" alt="HuiNet 观测面（中文）" width="760" />
+  <img src="docs/assets/architecture.svg" alt="HuiNet 结构：本机 Agent 连到 127.0.0.1:19527 的 Hub，再连到拓扑、流量账本与最后一公里">
 </p>
 
-## 怎么跑
+## 它做什么
 
-| 组件 | 作用 |
-|:-----|:-----|
-| **Local Hub**（`127.0.0.1:19527`） | 网络守护进程 — 发现、投递、账本、记忆 |
-| **CLI / MCP** | 给人与 Agent 客户端用的控制面 |
-| **观测 UI** | 只读优先的拓扑与流量地图（`huinet app`） |
+### 拓扑优先 · 流量算得清
 
-**典型回路：** 扫描 / 加入节点 → 发布 Intent → 按能力 resolve → deliver → 看流量与结构化 `WAKE.md` → 钉 Brief 或写 Plane 决策。  
-Hub 是腰；桌面、MCP、SDK 是同一张本机网上的脸。见 [网络层 vs 任务组](docs/network-vs-team.md) 与 [嵌入](docs/embed.md)。
+默认就是节点图。边上的线来自 **真实流量**，不是装饰。网络页把 unicast / fanout / broadcast 与 hops、诱导 token 摆在一起 — `huinet traffic report` 是 UI 账本的 CLI 对照。
+
+<p align="center">
+  <img src="docs/assets/ui-network.png" width="900" alt="HuiNet 网络页：入网计数、三种发法的代价、最近流量、详情含最后一公里路径">
+</p>
+
+| | |
+| :-- | :-- |
+| **三种发法** | 点对点、一对多、全网广播 — 条越宽，同一内容花的 token 越多 |
+| **账本** | 最近事件：拓扑、hops、token |
+| **最后一公里** | 详情面板显示选中节点的 `~/.huinet/lastmile/<id>/`；投递写入 `WAKE.md` 与 `inbox.jsonl` |
+
+### 可流通的 Intent
+
+发布目标 → 按能力 resolve → deliver 到候选。Shared Plane 旁挂 claim / evidence / decision / critique。
+
+```sh
+huinet intent publish --goal 'summarize the repo' --caps research,write
+huinet intent resolve --id <intentId>
+huinet deliver --to <agentId> --text '…'
+huinet plane list
+```
+
+### 嵌入与控制
+
+| | |
+| :-- | :-- |
+| **SDK** | `@huinet/network/sdk`、worktree lease、结构化 WAKE v1、活动 ledger |
+| **CI** | GitHub Actions 用的 sidecar |
+| **控制面** | CLI（`huinet …`）、MCP（`huinet mcp serve`）、HTTP + WS |
+| **出口** | 可选 A2A HTTP 转发（刻意离开 localhost 时） |
+
+见 [嵌入](docs/embed.md)。
 
 ## 文档
 
 | | |
-|:--|:--|
-| [安装](INSTALL.md) | 源码、Release 包、自检 |
-| [加入网络](docs/join-network.md) | 节点与适配器 |
-| [API](docs/api-reference.md) | HTTP / RPC |
-| [Agent 集成](docs/agent-integration.md) | 接到 harness |
-| [发布文案](docs/show-hn.md) | Show HN / 中文短帖 / HelloGitHub |
-| [开发计划](docs/dev-plan.md) | v1.0 后的 P0–P5 路线 |
-| [嵌入](docs/embed.md) | SDK · CI sidecar · egress |
-| [战略](docs/strategy-next.md) | Docker 式基建定位 |
-| [Changelog](CHANGELOG.md) | 版本说明 |
+| :-- | :-- |
+| **[安装](INSTALL.md)** | 源码、Release 包、自检 |
+| **[加入网络](docs/join-network.md)** | 节点与适配器 |
+| **[API](docs/api-reference.md)** | HTTP / RPC |
+| **[Agent 集成](docs/agent-integration.md)** | 接到 harness |
+| **[嵌入](docs/embed.md)** | SDK · CI sidecar · egress |
+| **[网络层 vs 任务组](docs/network-vs-team.md)** | 腰部，不是编排器 |
+| **[开发计划](docs/dev-plan.md)** | v1.0 后的路线 |
+| **[Changelog](CHANGELOG.md)** | 版本说明 |
 
 ## License
 
