@@ -50,6 +50,9 @@ describe('lastmile', () => {
     expect(
       fs.existsSync(path.join(project, '.huinet', 'INCOMING.md'))
     ).toBe(true);
+    const wake = fs.readFileSync(results[0].wakeFile, 'utf-8');
+    expect(wake).toContain('schema: 1');
+    expect(wake).toContain('## Next');
     const body = fs.readFileSync(results[0].hubInbox, 'utf-8');
     expect(body).toContain('last-mile ping');
   });

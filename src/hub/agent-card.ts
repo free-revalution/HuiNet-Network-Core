@@ -223,7 +223,7 @@ export function buildHubCard(hub: {
     protocol: 'huinet-local-a2a',
     protocolVersion: '0.2.0',
     a2aCompatible: true,
-    version: '1.0.0',
+    version: '1.1.0',
     preferredTransport: 'ws',
     defaultInputModes: ['text/plain', 'application/json'],
     defaultOutputModes: ['text/plain', 'application/json'],

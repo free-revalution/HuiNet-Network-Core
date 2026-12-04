@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 — Embeddable fabric (P0–P5)
+
+- **SDK** — `import { HuiNetClient } from '@huinet/network/sdk'` (register / resolve / deliver / lease / ledger / subscribe / egress)
+- **Presence + lease** — `POST /api/v1/register|heartbeat|lease`; worktree single-writer; CLI `huinet lease`
+- **WAKE v1** — structured handoff (`changed` / `verified` / `risk` / `next`) in last-mile `WAKE.md`
+- **Activity ledger** — append-only `~/.huinet/ledger.jsonl`; `GET /api/v1/ledger`; CLI `huinet ledger`
+- Deliver responses include **A2A-shaped** `a2aTask` dual-write
+- **P4 embed** — protocol fixtures under `docs/examples/fixtures/`; `npm run sidecar`; GitHub Action `sidecar.yml`; [docs/embed.md](docs/embed.md)
+- **P5 egress** — optional off-box forward `POST /api/v1/egress` + `huinet egress`
+
 ## 1.0.0 — First public release
 
 Local A2A network runtime for one machine: topology you can see, traffic you can count, last-mile that sticks.

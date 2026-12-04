@@ -1,0 +1,21 @@
+{
+  "id": "msg-fixture-1",
+  "contextId": "intent-fixture-1",
+  "status": {
+    "state": "submitted",
+    "message": "deliver cursor",
+    "timestamp": "2026-12-04T12:00:00.000Z"
+  },
+  "history": [
+    {
+      "role": "user",
+      "parts": [{ "kind": "text", "text": "Handoff: auth middleware is ready for review." }],
+      "contextId": "intent-fixture-1"
+    }
+  ],
+  "metadata": {
+    "from": "claude-code",
+    "to": "cursor",
+    "protocol": "huinet-local-a2a"
+  }
+}

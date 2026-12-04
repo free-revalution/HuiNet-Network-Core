@@ -1,6 +1,6 @@
 {
   "name": "@huinet/network",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local A2A network runtime — discovery, delivery, last-mile, traffic↔tokens; MCP is an access adapter",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
@@ -12,6 +12,11 @@
       "import": "./dist/src/index.js",
       "require": "./dist/src/index.js",
       "types": "./dist/src/index.d.ts"
+    },
+    "./sdk": {
+      "import": "./dist/src/sdk/index.js",
+      "require": "./dist/src/sdk/index.js",
+      "types": "./dist/src/sdk/index.d.ts"
     }
   },
   "files": [
@@ -37,7 +42,8 @@
     "cli": "ts-node cli/index.ts",
     "audit:network": "bash scripts/audit-network.sh",
     "demo:network": "bash scripts/demo-network-60s.sh",
-    "smoke:v1": "bash scripts/smoke-v1.sh"
+    "smoke:v1": "bash scripts/smoke-v1.sh",
+    "sidecar": "bash scripts/sidecar.sh"
   },
   "keywords": [
     "agent-network",

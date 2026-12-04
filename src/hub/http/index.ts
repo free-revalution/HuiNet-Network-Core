@@ -5,3 +5,4 @@ export { tryBusRoutes } from './bus';
 export { tryFabricRoutes } from './fabric';
 export { tryContextRoutes } from './context';
 export { tryOpsRoutes } from './ops';
+export { tryInfraRoutes } from './infra';

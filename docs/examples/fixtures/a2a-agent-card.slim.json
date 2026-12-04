@@ -1,0 +1,26 @@
+{
+  "name": "Demo Coder",
+  "description": "Synthetic peer for fixtures",
+  "url": "http://127.0.0.1:19527",
+  "version": "1.0.0",
+  "protocolVersion": "0.2.0",
+  "preferredTransport": "http",
+  "skills": [
+    {
+      "id": "code",
+      "name": "Software engineering",
+      "description": "Edit and test code",
+      "tags": ["code", "mcp"]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "x-huinet": {
+    "agentId": "demo-coder",
+    "a2aOpen": true,
+    "presence": "online",
+    "project": "/tmp/demo"
+  }
+}

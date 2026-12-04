@@ -6,6 +6,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { HuiNetPaths } from '../paths';
+import {
+  createWakeDoc,
+  formatWakeMarkdown,
+  type WakeDoc,
+} from '../protocol/wake';
 import type { BusMessage } from './bus';
 
 export interface LastMileTarget {
@@ -17,11 +22,21 @@ export interface LastMileTarget {
   parentId?: string;
 }
 
+export interface WakeHandoffFields {
+  changed?: string[];
+  verified?: string[];
+  risk?: string[];
+  next?: string[];
+  taskId?: string;
+  contextId?: string;
+}
+
 export interface LastMileResult {
   agentId: string;
   hubInbox: string;
   wakeFile: string;
   projectInbox?: string;
+  wake?: WakeDoc;
   ok: boolean;
   error?: string;
 }
@@ -53,22 +68,56 @@ function appendJsonl(file: string, line: string): void {
   fs.appendFileSync(file, line + '\n', 'utf-8');
 }
 
-function writeWake(file: string, msg: BusMessage): void {
+function payloadText(msg: BusMessage): string {
+  if (msg.payload && typeof msg.payload === 'object' && 'text' in msg.payload) {
+    return String((msg.payload as { text?: string }).text || '');
+  }
+  try {
+    return JSON.stringify(msg.payload ?? '');
+  } catch {
+    return '';
+  }
+}
+
+function buildWake(
+  msg: BusMessage,
+  agentId: string,
+  handoff?: WakeHandoffFields
+): WakeDoc {
+  const text = payloadText(msg);
+  const intentId =
+    msg.payload && typeof msg.payload === 'object' && 'intentId' in msg.payload
+      ? String((msg.payload as { intentId?: string }).intentId || '')
+      : undefined;
+  return createWakeDoc({
+    from: msg.from,
+    to: agentId,
+    messageId: msg.id,
+    type: msg.type,
+    summary: text.slice(0, 240) || `${msg.type} from ${msg.from}`,
+    body: text || undefined,
+    changed: handoff?.changed,
+    verified: handoff?.verified,
+    risk: handoff?.risk,
+    next: handoff?.next?.length
+      ? handoff.next
+      : ['Read inbox.jsonl', 'Acknowledge or continue the task'],
+    intentId: intentId || undefined,
+    taskId: handoff?.taskId,
+    contextId: handoff?.contextId || intentId || undefined,
+  });
+}
+
+function writeWake(
+  file: string,
+  msg: BusMessage,
+  agentId: string,
+  handoff?: WakeHandoffFields
+): WakeDoc {
   ensureDir(path.dirname(file));
-  fs.writeFileSync(
-    file,
-    [
-      `# HuiNet last-mile wake`,
-      `at: ${new Date().toISOString()}`,
-      `from: ${msg.from}`,
-      `type: ${msg.type}`,
-      `id: ${msg.id}`,
-      ``,
-      `Run: huinet bus inbox <agentId>   or MCP inbox_check`,
-      `Or read: inbox.jsonl beside this file`,
-    ].join('\n'),
-    'utf-8'
-  );
+  const doc = buildWake(msg, agentId, handoff);
+  fs.writeFileSync(file, formatWakeMarkdown(doc), 'utf-8');
+  return doc;
 }
 
 /** Resolve a writable project root for Cursor/Claude sessions when possible. */
@@ -102,7 +151,8 @@ export function resolveProjectDropPath(target: LastMileTarget): string | undefin
 export function deliverLastMile(
   paths: HuiNetPaths,
   msg: BusMessage,
-  targets: LastMileTarget[]
+  targets: LastMileTarget[],
+  handoff?: WakeHandoffFields
 ): LastMileResult[] {
   const results: LastMileResult[] = [];
   for (const t of targets) {
@@ -111,43 +161,22 @@ export function deliverLastMile(
     const wakeFile = path.join(dir, 'WAKE.md');
     try {
       appendJsonl(hubInbox, lineFor(msg, t.agentId));
-      writeWake(wakeFile, msg);
+      const wake = writeWake(wakeFile, msg, t.agentId, handoff);
       let projectInbox: string | undefined;
       const projectRoot = resolveProjectDropPath(t);
       if (projectRoot) {
         projectInbox = path.join(projectRoot, '.huinet', 'inbox.jsonl');
         appendJsonl(projectInbox, lineFor(msg, t.agentId));
-        // Small human/agent readable mirror
         const md = path.join(projectRoot, '.huinet', 'INCOMING.md');
         ensureDir(path.dirname(md));
-        const text =
-          msg.payload &&
-          typeof msg.payload === 'object' &&
-          'text' in (msg.payload as object)
-            ? String((msg.payload as { text?: string }).text || '')
-            : JSON.stringify(msg.payload);
-        fs.writeFileSync(
-          md,
-          [
-            `# Incoming HuiNet message`,
-            ``,
-            `- from: \`${msg.from}\``,
-            `- type: \`${msg.type}\``,
-            `- id: \`${msg.id}\``,
-            `- at: ${new Date().toISOString()}`,
-            ``,
-            text,
-            ``,
-            `_Also appended to \`.huinet/inbox.jsonl\`_`,
-          ].join('\n'),
-          'utf-8'
-        );
+        fs.writeFileSync(md, formatWakeMarkdown(wake), 'utf-8');
       }
       results.push({
         agentId: t.agentId,
         hubInbox,
         wakeFile,
         projectInbox,
+        wake,
         ok: true,
       });
     } catch (err) {

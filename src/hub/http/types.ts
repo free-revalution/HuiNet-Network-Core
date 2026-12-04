@@ -9,6 +9,8 @@ import type { FabricBriefStore } from '../brief';
 import type { IntentStore } from '../intent-store';
 import type { PlaneStore } from '../plane-store';
 import type { TrafficLedger } from '../traffic';
+import type { PresenceStore } from '../presence';
+import type { ActivityLedger } from '../activity-ledger';
 import type { DeliverInput, DeliverOutcome } from '../deliver';
 import type { EnrichedAgent, LocalHubStatus } from '../LocalHub';
 
@@ -23,6 +25,8 @@ export interface HubHttpHost {
   intents: IntentStore;
   plane: PlaneStore;
   traffic: TrafficLedger;
+  presence: PresenceStore;
+  ledger: ActivityLedger;
   context: ContextStore;
   directory: AgentDirectory;
 

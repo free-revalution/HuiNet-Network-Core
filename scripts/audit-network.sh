@@ -35,6 +35,8 @@ check brief /api/brief
 check fabric.canvas /api/fabric/canvas
 check card /api/card
 check mcp.status /api/mcp/status
+check presence /api/v1/presence
+check ledger '/api/v1/ledger?limit=5'
 check anp '/.well-known/agent-descriptions'
 check directory '/.well-known/huinet/agents'
 check agent.json '/.well-known/agent.json'

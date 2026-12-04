@@ -153,7 +153,10 @@ The Hub is the waist; desktop and MCP are faces onto the same localhost fabric. 
 | [API reference](docs/api-reference.md) | HTTP / RPC surface |
 | [Agent integration](docs/agent-integration.md) | Wire a harness |
 | [Launch copy](docs/show-hn.md) | Show HN / 中文短帖 / HelloGitHub |
-| [Changelog](CHANGELOG.md) | v1.0.0 notes |
+| [Dev plan](docs/dev-plan.md) | P0–P5 roadmap after v1.0.0 |
+| [Embed](docs/embed.md) | SDK · CI sidecar · egress |
+| [Strategy](docs/strategy-next.md) | Docker-like infrastructure thesis |
+| [Changelog](CHANGELOG.md) | Release notes |
 
 ## License
 

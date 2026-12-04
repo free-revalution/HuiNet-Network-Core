@@ -49,6 +49,23 @@ export {
 } from './paths';
 export type { HuiNetPaths, HubConfig } from './paths';
 
+export {
+  HuiNetClient,
+  createHuiNetClient,
+  createWakeDoc,
+  formatWakeMarkdown,
+  parseWakeDoc,
+  taskFromDeliver,
+  textMessage,
+} from './sdk';
+export type {
+  HuiNetClientOptions,
+  WakeDoc,
+  A2aTask,
+  A2aMessage,
+  A2aPart,
+} from './sdk';
+
 // Legacy P2P exports kept for transitional imports / tests
 export { HuiNet, HuiNetConfig } from './HuiNet';
 export { HuiNetNode, HuiNetConfig as HuiNetNodeConfig } from './core/HuiNetNode';

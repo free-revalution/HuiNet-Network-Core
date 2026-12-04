@@ -51,6 +51,11 @@ import {
   saveDemoPeers,
 } from './demo-peers';
 import { createTrafficLedger, type TrafficLedger } from './traffic';
+import { createPresenceStore, type PresenceStore } from './presence';
+import {
+  createActivityLedger,
+  type ActivityLedger,
+} from './activity-ledger';
 import { deliverLastMile } from './lastmile';
 import { deliverNetwork, type DeliverInput } from './deliver';
 import {
@@ -58,6 +63,7 @@ import {
   tryBusRoutes,
   tryContextRoutes,
   tryFabricRoutes,
+  tryInfraRoutes,
   tryOpsRoutes,
   tryWaistRoutes,
   type HubHttpHost,
@@ -124,6 +130,8 @@ export class LocalHub extends EventEmitter {
   private intents: IntentStore;
   private plane: PlaneStore;
   private traffic: TrafficLedger;
+  private presenceStore: PresenceStore;
+  private activityLedger: ActivityLedger;
   private httpServer: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private wsClients = new Map<string, WebSocket>();
@@ -147,6 +155,8 @@ export class LocalHub extends EventEmitter {
     this.intents = createIntentStore(this.paths);
     this.plane = createPlaneStore(this.paths);
     this.traffic = createTrafficLedger(this.paths);
+    this.presenceStore = createPresenceStore(this.paths);
+    this.activityLedger = createActivityLedger(this.paths);
 
     this.bus.on('message', (msg: BusMessage) => {
       this.depositMailbox(msg);
@@ -417,6 +427,8 @@ export class LocalHub extends EventEmitter {
         bus: this.bus,
         traffic: this.traffic,
         intents: this.intents,
+        presence: this.presenceStore,
+        ledger: this.activityLedger,
       },
       body
     );
@@ -434,6 +446,8 @@ export class LocalHub extends EventEmitter {
       intents: this.intents,
       plane: this.plane,
       traffic: this.traffic,
+      presence: this.presenceStore,
+      ledger: this.activityLedger,
       context: this.context,
       directory: this.directory,
       json: (res, status, body) => this.json(res, status, body),
@@ -479,6 +493,11 @@ export class LocalHub extends EventEmitter {
       }
 
       const host = this.httpHost();
+
+      // Presence / lease / ledger (embeddable socket surface)
+      if (await tryInfraRoutes(host, req, res, url, p)) {
+        return;
+      }
 
       // Network waist (intent / resolve / deliver / traffic / last-mile / discovery)
       if (await tryWaistRoutes(host, req, res, url, p)) {
@@ -890,7 +909,33 @@ export class LocalHub extends EventEmitter {
   private runLastMile(msg: BusMessage): void {
     const ids = this.recipientIds(msg);
     if (!ids.length) return;
-    deliverLastMile(this.paths, msg, this.lastMileTargets(ids));
+    const wake =
+      msg.payload && typeof msg.payload === 'object' && 'wake' in msg.payload
+        ? (msg.payload as { wake?: {
+            changed?: string[];
+            verified?: string[];
+            risk?: string[];
+            next?: string[];
+          } }).wake
+        : undefined;
+    const results = deliverLastMile(
+      this.paths,
+      msg,
+      this.lastMileTargets(ids),
+      wake
+    );
+    for (const r of results) {
+      if (r.ok) {
+        this.activityLedger.append({
+          kind: 'wake',
+          from: msg.from,
+          to: r.agentId,
+          summary: r.wake?.summary,
+          files: r.wake?.changed,
+          meta: { wakeFile: r.wakeFile },
+        });
+      }
+    }
   }
 
   private fanoutBusMessage(msg: BusMessage): void {

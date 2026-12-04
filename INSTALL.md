@@ -73,3 +73,18 @@ npm run tauri build
 huinet mcp install-config --write
 # or point your client at: huinet mcp serve
 ```
+
+## Embed in another project / CI
+
+```bash
+# from a HuiNet checkout
+npm run sidecar          # ephemeral hub → deliver → ledger → audit
+```
+
+Application code:
+
+```ts
+import { createHuiNetClient } from '@huinet/network/sdk';
+```
+
+Details: [docs/embed.md](docs/embed.md).

@@ -729,7 +729,7 @@ async function handle(req: JsonRpcReq): Promise<void> {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'huinet', version: '1.0.0' },
+        serverInfo: { name: 'huinet', version: '1.1.0' },
       },
     });
     return;

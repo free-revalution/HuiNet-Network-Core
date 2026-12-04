@@ -33,7 +33,7 @@ program
   .description(
     'HuiNet Local A2A Network — hub daemon + CLI/MCP control plane (desktop observes)'
   )
-  .version('1.0.0');
+  .version('1.1.0');
 
 // =============================================================================
 // Hub lifecycle
@@ -828,6 +828,119 @@ program
 // =============================================================================
 // Brief
 // =============================================================================
+// =============================================================================
+// Lease / presence / ledger (embeddable fabric controls)
+// =============================================================================
+const leaseCmd = program
+  .command('lease')
+  .description('Worktree single-writer lease (presence gate)');
+
+leaseCmd
+  .command('acquire')
+  .requiredOption('--agent <id>', 'Agent id holding the lease')
+  .requiredOption('--project <path>', 'Project / worktree path')
+  .option('--ttl <ms>', 'TTL milliseconds', '900000')
+  .option('--force', 'Steal lease')
+  .action(async (options) => {
+    await ensureHub();
+    const result = await httpJson('/api/v1/lease', {
+      method: 'POST',
+      body: {
+        agentId: options.agent,
+        projectPath: options.project,
+        ttlMs: Number(options.ttl) || 900000,
+        force: Boolean(options.force),
+      },
+    });
+    console.log(JSON.stringify(result, null, 2));
+  });
+
+leaseCmd
+  .command('release')
+  .requiredOption('--agent <id>', 'Agent id')
+  .option('--project <path>', 'Project path')
+  .option('--lease <id>', 'Lease id')
+  .action(async (options) => {
+    await ensureHub();
+    const result = await httpJson('/api/v1/lease/release', {
+      method: 'POST',
+      body: {
+        agentId: options.agent,
+        projectPath: options.project,
+        leaseId: options.lease,
+      },
+    });
+    console.log(JSON.stringify(result, null, 2));
+  });
+
+leaseCmd
+  .command('list')
+  .description('List presence + leases')
+  .action(async () => {
+    await ensureHub();
+    const data = await httpJson('/api/v1/presence');
+    console.log(JSON.stringify(data, null, 2));
+  });
+
+program
+  .command('egress')
+  .description('Forward a deliver to a remote A2A/HuiNet HTTP endpoint (optional P5)')
+  .requiredOption('--url <baseUrl>', 'Remote hub/agent base URL')
+  .requiredOption('--to <ids>', 'Remote agent id(s), comma-separated')
+  .requiredOption('--text <message>', 'Message text')
+  .option('--from <id>', 'Sender id', 'cli')
+  .option('--path <deliverPath>', 'Remote deliver path', '/api/deliver')
+  .option('--token <bearer>', 'Optional Bearer token')
+  .action(async (options) => {
+    await ensureHub();
+    const to = String(options.to)
+      .split(',')
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+    const result = await httpJson('/api/v1/egress', {
+      method: 'POST',
+      body: {
+        baseUrl: options.url,
+        deliverPath: options.path,
+        token: options.token,
+        to: to.length === 1 ? to[0] : to,
+        from: options.from,
+        text: options.text,
+      },
+    });
+    console.log(JSON.stringify(result, null, 2));
+  });
+
+program
+  .command('ledger')
+  .description('Append-only activity ledger (deliver / lease / wake / failure)')
+  .option('--limit <n>', 'Max events', '40')
+  .option('--kind <kind>', 'Filter kind')
+  .option('--agent <id>', 'Filter agent id')
+  .option('--json', 'Raw JSON')
+  .action(async (options) => {
+    await ensureHub();
+    const q = new URLSearchParams();
+    q.set('limit', String(options.limit || 40));
+    if (options.kind) q.set('kind', options.kind);
+    if (options.agent) q.set('agentId', options.agent);
+    const data = await httpJson<{ events: Array<Record<string, unknown>> }>(
+      `/api/v1/ledger?${q.toString()}`
+    );
+    if (options.json) {
+      console.log(JSON.stringify(data, null, 2));
+      return;
+    }
+    for (const e of data.events || []) {
+      const when = new Date(Number(e.at) || 0).toISOString();
+      console.log(
+        `${when}  ${String(e.kind).padEnd(14)}  ${e.from || e.agentId || '-'} → ${
+          Array.isArray(e.to) ? e.to.join(',') : e.to || '-'
+        }  ${e.summary || ''}`
+      );
+    }
+  });
+
 const briefCmd = program
   .command('brief')
   .description('Pinned fabric working-set for local agents');

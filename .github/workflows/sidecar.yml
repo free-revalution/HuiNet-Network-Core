@@ -1,0 +1,39 @@
+name: Sidecar
+
+# Proves HuiNet is embeddable as a CI step (P4): build → hub → deliver → ledger.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+jobs:
+  sidecar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Protocol fixtures
+        run: |
+          node -e "
+          const wake=require('./docs/examples/fixtures/wake-v1.example.json');
+          const task=require('./docs/examples/fixtures/a2a-task.example.json');
+          const card=require('./docs/examples/fixtures/a2a-agent-card.slim.json');
+          if (wake.schema !== '1') throw new Error('wake schema');
+          if (!task.id || !task.history?.length) throw new Error('task');
+          if (!card['x-huinet']?.agentId) throw new Error('card');
+          console.log('fixtures ok');
+          "
+
+      - name: Run sidecar smoke
+        run: bash scripts/sidecar.sh

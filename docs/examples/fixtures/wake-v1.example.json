@@ -1,0 +1,17 @@
+{
+  "schema": "1",
+  "at": "2026-12-04T12:00:00.000Z",
+  "from": "claude-code",
+  "to": "cursor",
+  "messageId": "msg-fixture-1",
+  "type": "chat",
+  "summary": "Auth middleware tests green; cookies not rotated",
+  "changed": ["src/auth/middleware.ts", "tests/auth.test.ts"],
+  "verified": ["npm test -- auth"],
+  "risk": ["session cookie rotation still pending"],
+  "next": ["Review PR", "Rotate cookies before merge"],
+  "intentId": "intent-fixture-1",
+  "taskId": "msg-fixture-1",
+  "contextId": "intent-fixture-1",
+  "body": "Handoff: auth middleware is ready for review."
+}

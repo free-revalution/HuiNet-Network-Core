@@ -4,9 +4,12 @@
  */
 
 import type { HuiNetPaths } from '../paths';
+import { taskFromDeliver, type A2aTask } from '../protocol/a2a-shapes';
 import type { BusMessage, MessageBus } from './bus';
 import type { IntentStore } from './intent-store';
 import { lastmileDirFor } from './lastmile';
+import type { PresenceStore } from './presence';
+import type { ActivityLedger } from './activity-ledger';
 import type { TrafficLedger } from './traffic';
 
 export interface DeliverInput {
@@ -16,6 +19,15 @@ export interface DeliverInput {
   intentId?: string;
   type?: string;
   payload?: Record<string, unknown>;
+  /** Structured WAKE fields */
+  changed?: string[];
+  verified?: string[];
+  risk?: string[];
+  next?: string[];
+  /** Skip busy/lease gate */
+  allowBusy?: boolean;
+  /** Project path for lease conflict checks */
+  projectPath?: string;
 }
 
 export interface DeliverResult {
@@ -25,6 +37,8 @@ export interface DeliverResult {
   messages: BusMessage[];
   topology: 'unicast' | 'fanout' | 'broadcast';
   trafficEventId?: string;
+  a2aTask?: A2aTask;
+  blocked?: Array<{ agentId: string; reason: string }>;
   lastMile: Array<{
     agentId: string;
     hubInbox: string;
@@ -56,6 +70,8 @@ export function deliverNetwork(
     bus: MessageBus;
     traffic: TrafficLedger;
     intents: IntentStore;
+    presence?: PresenceStore;
+    ledger?: ActivityLedger;
   },
   body: DeliverInput
 ): DeliverOutcome {
@@ -70,7 +86,35 @@ export function deliverNetwork(
   }
 
   const from = body.from || 'ui';
-  const messages = targets.map((to) =>
+  const blocked: Array<{ agentId: string; reason: string }> = [];
+  const allowed = targets.filter((id) => {
+    if (id === '*') return true;
+    if (!deps.presence) return true;
+    const gate = deps.presence.shouldBlockDeliver(id, {
+      projectPath: body.projectPath,
+      allowBusy: body.allowBusy,
+    });
+    if (gate.block) {
+      blocked.push({ agentId: id, reason: gate.reason || 'busy' });
+      return false;
+    }
+    return true;
+  });
+
+  if (!allowed.length) {
+    return {
+      error: `all targets blocked: ${blocked.map((b) => `${b.agentId}(${b.reason})`).join(', ')}`,
+    };
+  }
+
+  const handoffMeta = {
+    changed: body.changed,
+    verified: body.verified,
+    risk: body.risk,
+    next: body.next,
+  };
+
+  const messages = allowed.map((to) =>
     deps.bus.publish({
       from,
       to,
@@ -79,33 +123,57 @@ export function deliverNetwork(
         ...(body.payload || {}),
         ...(text ? { text } : {}),
         intentId: body.intentId,
+        wake: handoffMeta,
       },
     })
   );
 
   const fanout = deps.traffic.recordFanout({
     from,
-    peers: targets,
+    peers: allowed,
     messages,
     intentId: body.intentId,
     type: body.type,
   });
 
   const topology: DeliverResult['topology'] =
-    targets.length > 1
+    allowed.length > 1
       ? 'fanout'
-      : targets[0] === '*'
+      : allowed[0] === '*'
         ? 'broadcast'
         : 'unicast';
+
+  const a2aTask = taskFromDeliver({
+    id: messages[0]?.id || `task-${Date.now()}`,
+    text: text || JSON.stringify(body.payload || {}),
+    from,
+    to: allowed,
+    contextId: body.intentId,
+    state: 'submitted',
+  });
+
+  deps.ledger?.append({
+    kind: 'deliver',
+    from,
+    to: allowed,
+    intentId: body.intentId,
+    taskId: a2aTask.id,
+    trafficEventId: fanout?.id,
+    summary: text.slice(0, 200) || 'deliver',
+    files: body.changed,
+    meta: { blocked, topology },
+  });
 
   return {
     ok: true,
     delivered: messages.length,
-    peers: targets,
+    peers: allowed,
     messages,
     topology,
     trafficEventId: fanout?.id,
-    lastMile: targets.map((id) => {
+    a2aTask,
+    blocked: blocked.length ? blocked : undefined,
+    lastMile: allowed.map((id) => {
       const dir = lastmileDirFor(deps.paths, id);
       return {
         agentId: id,

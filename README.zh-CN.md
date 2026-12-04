@@ -153,7 +153,10 @@ Hub 是腰；桌面与 MCP 是同一张本机网上的脸。产品边界见 [网
 | [API](docs/api-reference.md) | HTTP / RPC |
 | [Agent 集成](docs/agent-integration.md) | 接到 harness |
 | [发布文案](docs/show-hn.md) | Show HN / 中文短帖 / HelloGitHub |
-| [Changelog](CHANGELOG.md) | v1.0.0 说明 |
+| [开发计划](docs/dev-plan.md) | v1.0 后的 P0–P5 路线 |
+| [嵌入](docs/embed.md) | SDK · CI sidecar · egress |
+| [战略](docs/strategy-next.md) | Docker 式基建定位 |
+| [Changelog](CHANGELOG.md) | 版本说明 |
 
 ## License
 
