@@ -152,7 +152,7 @@ Hub 是腰；桌面与 MCP 是同一张本机网上的脸。产品边界见 [网
 | [加入网络](docs/join-network.md) | 节点与适配器 |
 | [API](docs/api-reference.md) | HTTP / RPC |
 | [Agent 集成](docs/agent-integration.md) | 接到 harness |
-| [Show HN 草稿](docs/show-hn.md) | 短文案 |
+| [发布文案](docs/show-hn.md) | Show HN / 中文短帖 / HelloGitHub |
 | [Changelog](CHANGELOG.md) | v1.0.0 说明 |
 
 ## License

@@ -152,7 +152,7 @@ The Hub is the waist; desktop and MCP are faces onto the same localhost fabric. 
 | [Join the network](docs/join-network.md) | Connect peers & adapters |
 | [API reference](docs/api-reference.md) | HTTP / RPC surface |
 | [Agent integration](docs/agent-integration.md) | Wire a harness |
-| [Show HN draft](docs/show-hn.md) | Short pitch |
+| [Launch copy](docs/show-hn.md) | Show HN / 中文短帖 / HelloGitHub |
 | [Changelog](CHANGELOG.md) | v1.0.0 notes |
 
 ## License
