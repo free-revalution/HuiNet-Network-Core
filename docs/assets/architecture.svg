@@ -40,21 +40,19 @@
   <rect x="24.5" y="316.5" width="231" height="47" rx="14" fill="none" stroke="#c7c7cc" stroke-dasharray="3 4"/>
   <text x="44" y="345.0" font-size="14" font-weight="590" fill="#6e6e73">+ Gemini · Copilot · more</text>
 
-  <!-- Right: fabric surfaces -->
+  <!-- Right: fabric surfaces (3-line blocks vertically centered in 80px cards) -->
+  <!-- 2-line blocks optically centered (measured: title +33, meta +55) -->
   <rect x="784" y="76" width="352" height="80" rx="14" fill="#ffffff" stroke="rgba(17,17,18,0.10)" filter="url(#s)"/>
-  <text x="804" y="110" font-size="15" font-weight="590" fill="#111112">Topology</text>
-  <text x="804" y="132.5" font-size="12.5" fill="#6e6e73">Peers · edges from real traffic</text>
-  <text x="804" y="152" font-size="12.5" fill="#6e6e73">Inventory scan · join / leave</text>
+  <text x="804" y="109" font-size="15" font-weight="590" fill="#111112">Topology</text>
+  <text x="804" y="131" font-size="12.5" fill="#6e6e73">Peers · edges from real traffic · scan / join</text>
 
   <rect x="784" y="180" width="352" height="80" rx="14" fill="#ffffff" stroke="rgba(17,17,18,0.10)" filter="url(#s)"/>
-  <text x="804" y="214" font-size="15" font-weight="590" fill="#111112">Traffic ledger</text>
-  <text x="804" y="236.5" font-size="12.5" fill="#6e6e73">unicast · fanout · broadcast</text>
-  <text x="804" y="256" font-size="12.5" fill="#6e6e73">hops ↔ induced token cost</text>
+  <text x="804" y="213" font-size="15" font-weight="590" fill="#111112">Traffic ledger</text>
+  <text x="804" y="235" font-size="12.5" fill="#6e6e73">unicast · fanout · broadcast · hops ↔ tokens</text>
 
   <rect x="784" y="284" width="352" height="80" rx="14" fill="#ffffff" stroke="rgba(17,17,18,0.10)" filter="url(#s)"/>
-  <text x="804" y="318" font-size="15" font-weight="590" fill="#111112">Last-mile</text>
-  <text x="804" y="340.5" font-size="12.5" fill="#6e6e73">WAKE.md · mailbox · bus / WS</text>
-  <text x="804" y="360" font-size="12.5" fill="#6e6e73">~/.huinet/lastmile/&lt;id&gt;/</text>
+  <text x="804" y="317" font-size="15" font-weight="590" fill="#111112">Last-mile</text>
+  <text x="804" y="339" font-size="12.5" fill="#6e6e73">WAKE.md · mailbox · ~/.huinet/lastmile/</text>
 
   <!-- Center hub -->
   <rect x="344" y="76" width="352" height="288" rx="22" fill="#111112" filter="url(#h)"/>
