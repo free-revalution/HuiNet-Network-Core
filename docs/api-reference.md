@@ -80,7 +80,8 @@ Recent bus messages.
 | POST | `/api/intent/:id/status` | Update intent status |
 | GET | `/api/resolve?capability=` | Capability → candidate agents (`sessions=1` to include chat sessions; default peers only) |
 | POST | `/api/deliver` | Unified deliver: bus + mailbox + last-mile; `to` string\|string[]; multi-peer → fanout traffic |
-| GET/POST | `/api/plane` | Shared Plane list / post |
+| GET/POST | `/api/plane` | Shared Plane list / post (`POST` body: `{ "kind": "claim\|evidence\|decision\|critique", "text": "..." }`) |
+| POST | `/api/bus/consult` | Fan-out consult (`{ "from", "to": string[], "message" }`) |
 | GET | `/api/status` | Hub dashboard counters (`openPeers`, `intentCount`, `planeCount`, …) |
 | POST | `/api/demo/seed` | Seed synthetic demo peers (cold-start / Show HN; survives scan merge) |
 | GET | `/api/traffic?limit=` | Traffic ledger by topology (`unicast` / `fanout` / `broadcast`) ↔ tokens |

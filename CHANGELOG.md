@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **MCP stdio** — accept MCP/LSP `Content-Length` framing (keep NDJSON fallback); standard clients no longer get parse errors
+- **CLI** — `--caps` alias for `--capabilities` on `intent publish` / `resolve`
+- **Docs** — plane / consult POST body shapes in API reference
+
 ## 1.1.0 — Embeddable fabric (P0–P5)
 
 - **SDK** — `import { HuiNetClient } from '@huinet/network/sdk'` (register / resolve / deliver / lease / ledger / subscribe / egress)

@@ -8,16 +8,14 @@
  */
 
 import * as http from 'http';
+import {
+  drainMcpBuffer,
+  encodeMcpMessage,
+  type JsonRpcReq,
+} from './stdio-framing';
 
 const HUINET_HTTP =
   process.env.HUINET_HTTP || 'http://127.0.0.1:19527';
-
-interface JsonRpcReq {
-  jsonrpc: string;
-  id?: string | number | null;
-  method: string;
-  params?: Record<string, unknown>;
-}
 
 async function hubFetch(
   path: string,
@@ -715,8 +713,11 @@ async function callTool(
   }
 }
 
+/** Prefer MCP/LSP Content-Length framing; fall back to NDJSON for legacy callers. */
+let useContentLength = false;
+
 function send(msg: unknown): void {
-  process.stdout.write(JSON.stringify(msg) + '\n');
+  process.stdout.write(encodeMcpMessage(msg, useContentLength));
 }
 
 async function handle(req: JsonRpcReq): Promise<void> {
@@ -794,21 +795,38 @@ function maybeExit(): void {
   if (stdinEnded && pending === 0) process.exit(0);
 }
 
+function dispatch(req: JsonRpcReq): void {
+  pending += 1;
+  void handle(req).finally(() => {
+    pending -= 1;
+    maybeExit();
+  });
+}
+
 process.stdin.setEncoding('utf-8');
 process.stdin.on('data', (chunk) => {
   buffer += chunk;
-  let idx: number;
-  while ((idx = buffer.indexOf('\n')) >= 0) {
-    const line = buffer.slice(0, idx).trim();
-    buffer = buffer.slice(idx + 1);
-    if (!line) continue;
+  try {
+    const drained = drainMcpBuffer(buffer);
+    buffer = drained.rest;
+    if (drained.framed) useContentLength = true;
+    for (const req of drained.messages) dispatch(req);
+  } catch (err) {
+    send({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32700, message: (err as Error).message },
+    });
+  }
+});
+
+process.stdin.on('end', () => {
+  stdinEnded = true;
+  // Flush a trailing NDJSON line without newline, if any
+  const trailing = buffer.trim();
+  if (trailing && !/^Content-Length:/i.test(trailing)) {
     try {
-      const req = JSON.parse(line) as JsonRpcReq;
-      pending += 1;
-      void handle(req).finally(() => {
-        pending -= 1;
-        maybeExit();
-      });
+      dispatch(JSON.parse(trailing) as JsonRpcReq);
     } catch (err) {
       send({
         jsonrpc: '2.0',
@@ -817,9 +835,6 @@ process.stdin.on('data', (chunk) => {
       });
     }
   }
-});
-
-process.stdin.on('end', () => {
-  stdinEnded = true;
+  buffer = '';
   maybeExit();
 });

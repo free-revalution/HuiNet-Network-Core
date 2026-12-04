@@ -543,12 +543,14 @@ intentCmd
   .description('Publish an IntentDoc')
   .requiredOption('--goal <text>', 'Goal text')
   .option('--capabilities <list>', 'Comma-separated capability tags')
+  .option('--caps <list>', 'Alias of --capabilities')
   .option('--project <name>', 'Project scope')
   .option('--from <id>', 'Publisher id', 'cli')
   .action(async (options) => {
     await ensureHub();
-    const capabilities = options.capabilities
-      ? String(options.capabilities)
+    const capRaw = options.capabilities || options.caps;
+    const capabilities = capRaw
+      ? String(capRaw)
           .split(',')
           .map((s: string) => s.trim())
           .filter(Boolean)
@@ -584,6 +586,7 @@ program
   .description('Resolve capability tags → candidate local agents')
   .option('--capability <tag>', 'Single capability')
   .option('--capabilities <list>', 'Comma-separated capabilities')
+  .option('--caps <list>', 'Alias of --capabilities')
   .option('--project <name>', 'Project scope')
   .option('--all', 'Include peers not yet a2a-open')
   .option('--sessions', 'Include chat session nodes')
@@ -592,7 +595,8 @@ program
     await ensureHub();
     const q = new URLSearchParams();
     if (options.capability) q.set('capability', options.capability);
-    if (options.capabilities) q.set('capabilities', options.capabilities);
+    const capsList = options.capabilities || options.caps;
+    if (capsList) q.set('capabilities', capsList);
     if (options.project) q.set('project', options.project);
     if (options.all) q.set('open', '0');
     if (options.sessions) q.set('sessions', '1');
